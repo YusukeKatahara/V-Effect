@@ -7,20 +7,27 @@
 ## 🔄 Current Status (現在の状況)
 - **Phase:** Live in Production / Performance Optimization & Feature Enhancement
 - **⚠️ IMPORTANT:** このアプリは既にApp Storeにて正式リリース済み（本番運用中）です。未リリースの前提で回答・実装を行わないこと。
-- **Last Updated:** 2026-10-26
+- **Last Updated:** 2026-11-02
 - **Activeエージェント:** Antigravity (Gemini 4 Argon)
-- **Current Task:** Weekly Analytics Report Update (2026-09-19 〜 2026-09-26) (Completed)
-- **Action:** `docs/analytics/analytics_data.csv` の最新データ（9/19〜9/26）を読み込み、`docs/analytics/weekly_report.md` を更新。連休中のピーク（DAU 11人）と連休明け・週末の急落（DAU 1人）の傾向分析、および原因調査・ストリークリカバリー通知等のアクションプランを策定。
+- **Current Task:** Bump version to 3.6.0+62, V-FIRE Streak Rescue System Fix & Deploy (Completed)
+- **Action:** バージョンを `3.6.0+62` に更新（iOS `Generated.xcconfig` 同期・`project.pbxproj` ターゲット検証済み）。`Post.copyWith` / `HomeData` キャッシュの `isRescuePost` 欠落バグ修正、自分のタスクカード（`TaskCard`）への救済吹き出し表示追加、通知一覧からの不死鳥ダイアログ（`VPhoenixRebirthDialog`）表示対応、および Cloud Functions（`onPostUpdated`, `sendPushNotification`, `sendDirectMessageNotification`）の本番デプロイを実施。
 
 ---
 
 ## 📝 Recent Changes (直近の変更内容)
 
-### 2026-10-26 (Antigravity)
+### 2026-11-02 (Antigravity)
+- **Fix V-FIRE Streak Rescue System Bugs (`post.dart`, `home_provider.dart`, `task_card.dart`, `notifications_screen.dart`, `functions/index.js`):**
+  - **救済フラグの消失バグ修正 (`post.dart`, `home_provider.dart`):** `Post.copyWith`、`Post.operator ==`、`Post.hashCode`、および `HomeData.toJson` / `fromJson` に `isRescuePost`（と `isPublic`）を追加。絵文字リアクション送信時やローカルキャッシュ復元時に `isRescuePost` が `false` にリセットされ、救済吹き出し（`RescueSpeechBubble`）が消えてしまう不具合を解消。
+  - **自分のタスク画面での救済吹き出し表示 (`task_card.dart`):** 自分が救済モードで投稿した際、炎・タスク画面の `TaskCard` 直上にも `RescueSpeechBubble`（「あと 〇〇VFIREで救済！」）を表示するよう実装。
+  - **150 VFIRE 達成時の本人＆VFIRE応援者への復活通知配信 (`functions/index.js`):** `onPostUpdated` にて、絵文字リアクション（`userReactions`）だけでなく `notifications` コレクションの `reactionReceived` から VFIRE を送ったフレンド全員を抽出して感謝通知（`rescueRevived`）を配信するよう修正。あわせて救済された本人宛ての復活完了通知（`rescue_revived_self_${postId}`）の生成・FCMプッシュ送信、および `maxStreak` の更新判定を追加。
+  - **本人宛て復活通知タップ時の REIGNITE 演出 (`notifications_screen.dart`):** 通知一覧で自分宛ての `rescueRevived` 通知をタップした際、復元されたストリーク日数で `VPhoenixRebirthDialog`（黄金の不死鳥演出）を表示するよう対応。
+  - **テスト追加・検証 (`test/home_data_json_test.dart`):** `isRescuePost` のシリアライズ・`copyWith`・等価比較テストを追加し、`flutter analyze lib/`（エラー0件）および `flutter test`（全74件パス）を確認。
 - **Update Weekly Analytics Report (`docs/analytics/weekly_report.md`):**
-  - **最新DAUデータ反映 (`analytics_data.csv`):** 2026-09-19 〜 2026-09-26（全8日間）のアクティブユーザー数（DAU）を集計・反映。
-  - **トレンド分析:** シルバーウィーク連休前半（9/21〜9/22: DAU 10〜11人）のピークと、連休明け〜週末（9/24〜9/26: DAU 7人→4人→1人）の急落傾向を分析。
-  - **アクションプラン策定:** 9/26急落（DAU 1人）の技術ヘルスチェック（FCM通知ログ調査）、連休明け・週末離脱防止の「ストリークリカバリーリマインダー」、およびペアストリーク連動チアアップ通知の3施策を提示。
+  - **最新DAUデータ反映 (`analytics_data.csv`):** 2026-09-19 〜 2026-09-26（全8日間）のアクティブユーザー数（DAU）を精査・反映。
+  - **チャート可視化の強化:** `xychart-beta` による日別DAU折れ線・棒グラフおよび `gantt` チャートによる状態遷移の2軸可視化を導入。
+  - **トレンド分析と課題抽出:** シルバーウィーク連休（9/21〜9/23、平均9.7人）のピーク（9/22: 11人）と、連休明け〜週末（9/24〜9/26: 7人→4人→1人）の急落、特に9/26のDAU 1人（過去最低）の異常値懸念を詳述。
+  - **意思決定用のアクションプラン比較表 (Pros/Cons):** システムヘルスチェック（FCMログ調査）、ストリークリカバリー通知、相棒チアアップ応援プッシュの優先度・メリット・懸念点比較表と実行計画を策定。
 
 ### 2026-10-23 (Antigravity)
 - **Expand Bottom Spatial Pill Bar to 5 Tabs & Implement 24h Status Notes ("一言欄 / V-Note") (下部ピルバー5タブ化＆DM画面「一言欄」機能の実装):**

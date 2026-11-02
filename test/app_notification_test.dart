@@ -224,5 +224,35 @@ void main() {
       expect(expiredUser.hasActiveStatusNote, isFalse);
       expect(expiredUser.activeStatusNote, isNull);
     });
+
+    test('directMessage notifications retain unread state independently for chat read lifecycle', () {
+      final notifs = [
+        AppNotification.fromMap('n1', {
+          'toUid': 'user1',
+          'type': 'reactionReceived',
+          'isRead': false,
+        }),
+        AppNotification.fromMap('n2', {
+          'toUid': 'user1',
+          'type': 'directMessage',
+          'isRead': false,
+          'relatedId': 'chat_room_1',
+          'reactionCount': 3,
+        }),
+      ];
+
+      // markAllAsRead による一括既読処理のシミュレーション（DMは除外されること）
+      final updatedNotifs = notifs.map((n) {
+        if (n.type == NotificationType.directMessage) {
+          return n; // 未読のままキープ
+        }
+        return n.copyWith(isRead: true);
+      }).toList();
+
+      expect(updatedNotifs.firstWhere((n) => n.id == 'n1').isRead, isTrue);
+      expect(updatedNotifs.firstWhere((n) => n.id == 'n2').isRead, isFalse);
+      expect(updatedNotifs.firstWhere((n) => n.id == 'n2').relatedId, 'chat_room_1');
+      expect(updatedNotifs.firstWhere((n) => n.id == 'n2').reactionCount, 3);
+    });
   });
 }

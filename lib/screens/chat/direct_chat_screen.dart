@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,12 +58,13 @@ class DirectChatScreen extends ConsumerStatefulWidget {
   ConsumerState<DirectChatScreen> createState() => _DirectChatScreenState();
 }
 
-class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
+class _DirectChatScreenState extends ConsumerState<DirectChatScreen> with WidgetsBindingObserver {
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   late String _chatId;
   bool _isSending = false;
+  Timer? _markReadDebounceTimer;
 
   /// 現在返信対象となっている投稿または一言の情報
   String? _replyPostId;
@@ -92,6 +94,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
     _loadPairHeaderInfo();
 
     // 画面を開いたときに既読処理とフォーカスを実行
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _markRead();
       // 投稿または一言からの返信として開かれた場合は自動で入力欄にフォーカス
@@ -100,6 +103,14 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
         _focusNode.requestFocus();
       }
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // アプリがバックグラウンドから復帰した際にチャット画面を開いていれば既読化
+    if (state == AppLifecycleState.resumed) {
+      _markRead();
+    }
   }
 
   /// ヘッダーに表示するペアストリーク情報と今日達成状況を読み込む
@@ -135,6 +146,8 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _markReadDebounceTimer?.cancel();
     _textController.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
@@ -148,6 +161,16 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
           chatId: _chatId,
           currentUid: currentUid,
         );
+  }
+
+  /// 短時間の連続着信でFirestore書き込みが重複するのを防ぐデバウンス付き既読処理
+  void _markReadDebounced() {
+    _markReadDebounceTimer?.cancel();
+    _markReadDebounceTimer = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) {
+        _markRead();
+      }
+    });
   }
 
   /// メッセージを送信する内部処理
@@ -473,6 +496,22 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
     final l10n = AppLocalizations.of(context)!;
     final currentUid = ref.watch(currentAuthUidProvider) ?? '';
     final messagesAsync = ref.watch(directChatMessagesStreamProvider(_chatId));
+    final roomAsync = ref.watch(directChatRoomStreamProvider(_chatId));
+    final otherLastReadAt = roomAsync.value?.getLastReadAt(widget.args.otherUid);
+
+    // チャット画面を開いている最中に相手から新着メッセージが届いた場合のリアルタイム自動既読
+    ref.listen<AsyncValue<List<DirectChatMessage>>>(
+      directChatMessagesStreamProvider(_chatId),
+      (previous, next) {
+        final msgs = next.value;
+        if (msgs != null && msgs.isNotEmpty) {
+          // 最新のメッセージが相手からの送信であれば即座に既読化
+          if (msgs.first.senderId != currentUid) {
+            _markReadDebounced();
+          }
+        }
+      },
+    );
 
     // 画面全体のタップでキーボードを閉じる GestureDetector
     return GestureDetector(
@@ -617,6 +656,21 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                       return _buildEmptyState(context, l10n);
                     }
 
+                    // 相手が読んだ自分の最新メッセージを特定（Instagram風：最新の1件のみ「既読」を表示）
+                    String? latestReadMyMessageId;
+                    for (final msg in messages) {
+                      if (msg.senderId == currentUid) {
+                        final isRead = (otherLastReadAt != null &&
+                                (otherLastReadAt.isAfter(msg.createdAt) ||
+                                    otherLastReadAt.isAtSameMomentAs(msg.createdAt))) ||
+                            msg.isRead;
+                        if (isRead) {
+                          latestReadMyMessageId = msg.id;
+                          break; // messagesは降順（最新順）なので最初に見つかったものが最新
+                        }
+                      }
+                    }
+
                     return ListView.builder(
                       controller: _scrollController,
                       reverse: true,
@@ -627,6 +681,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                       itemBuilder: (context, index) {
                         final message = messages[index];
                         final isMe = message.senderId == currentUid;
+                        final isLatestRead = message.id == latestReadMyMessageId;
 
                         // 前後のメッセージとの関係（reverse: true のため index + 1 が時間的に前のメッセージ）
                         final prevMessage = (index + 1 < messages.length) ? messages[index + 1] : null;
@@ -655,6 +710,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                               isMe: isMe,
                               isFirstInGroup: isFirstInGroup,
                               isLastInGroup: isLastInGroup,
+                              isLatestRead: isLatestRead,
                             ),
                           ],
                         );
@@ -968,6 +1024,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
     required bool isMe,
     required bool isFirstInGroup,
     required bool isLastInGroup,
+    bool isLatestRead = false,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final currentUid = ref.read(currentAuthUidProvider) ?? '';
@@ -1248,12 +1305,7 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
       );
     }
 
-    return Padding(
-      padding: EdgeInsets.only(
-        top: isFirstInGroup ? 6 : 2,
-        bottom: isLastInGroup ? 6 : 2,
-      ),
-      child: Row(
+    final bubbleRow = Row(
         mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -1284,31 +1336,16 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
             const SizedBox(width: 8),
           ],
 
-          // 自分側の既読 & 送信時間表示
+          // 自分側の送信時間表示
           if (isMe) ...[
             Padding(
               padding: const EdgeInsets.only(right: 6, bottom: 2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (message.isRead)
-                    Text(
-                      l10n.directChatRead,
-                      style: GoogleFonts.outfit(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accentGold,
-                      ),
-                    ),
-                  Text(
-                    timeStr,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
+              child: Text(
+                timeStr,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textMuted,
+                ),
               ),
             ),
           ],
@@ -1375,6 +1412,32 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
               ),
             ),
           ],
+        ],
+      );
+
+    return Padding(
+      padding: EdgeInsets.only(
+        top: isFirstInGroup ? 6 : 2,
+        bottom: isLastInGroup ? 6 : 2,
+      ),
+      child: Column(
+        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          bubbleRow,
+          // Instagram風：相手が読んだ自分の最新メッセージの直下に小さく「既読」を表示
+          if (isMe && isLatestRead)
+            Padding(
+              padding: const EdgeInsets.only(top: 3, right: 4),
+              child: Text(
+                l10n.directChatRead,
+                style: GoogleFonts.outfit(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.accentGold,
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -272,7 +272,101 @@ async function runTests() {
       console.log("✔ Test 6 Passed: Non-reaction update (isRead change) did not re-send push.");
     }
 
-    console.log("\nALL 6 BACKEND LOGIC TESTS PASSED SUCCESSFULLY! 🎉");
+    // Test 7: V-BURST milestone reached (200+ V FIRE, before.vBurstNotified !== true, after.vBurstNotified: true)
+    // Expected: Special V-BURST push notification is triggered!
+    {
+      captureLogs();
+      const event = {
+        params: { notificationId: "vfire_burst_200" },
+        data: {
+          before: {
+            data: () => ({
+              toUid: "user_target",
+              fromUid: "user_sender",
+              type: "reactionReceived",
+              title: "⚡️ V EFFECT 発動！",
+              body: "...",
+              sendPush: false,
+              reactionCount: 195,
+              emoji: null,
+              vBurstNotified: false,
+            }),
+          },
+          after: {
+            data: () => ({
+              toUid: "user_target",
+              fromUid: "user_sender",
+              type: "reactionReceived",
+              title: "200 VFIRE｜格別の熱量",
+              body: "user_senderさんから最大級の応援。「タスク」に200回のVFIREが灯りました。",
+              sendPush: true,
+              reactionCount: 200,
+              emoji: null,
+              vBurstNotified: true,
+              relatedId: "post_burst_123",
+            }),
+          },
+        },
+      };
+
+      try {
+        await sendPushNotification.run(event);
+      } catch (e) {
+        // ローカルテスト環境でのFCM送信試行エラーを許容
+      }
+      restoreLogs();
+
+      const burstLog = logs.find(l => l.includes("V-BURST milestone reached (200+ VFIRE)"));
+      assert(burstLog, "Test 7 Failed: V-BURST special push notification was not triggered");
+      console.log("✔ Test 7 Passed: V-BURST milestone (200 VFIRE) successfully triggered special push notification.");
+    }
+
+    // Test 8: Subsequent tap after V-BURST (reactionCount: 200 -> 205, vBurstNotified already true)
+    // Expected: Duplicate push is skipped because before.vBurstNotified is already true
+    {
+      captureLogs();
+      const event = {
+        params: { notificationId: "vfire_burst_205" },
+        data: {
+          before: {
+            data: () => ({
+              toUid: "user_target",
+              fromUid: "user_sender",
+              type: "reactionReceived",
+              title: "200 VFIRE｜格別の熱量",
+              body: "user_senderさんから最大級の応援。「タスク」に200回のVFIREが灯りました。",
+              sendPush: false,
+              reactionCount: 200,
+              emoji: null,
+              vBurstNotified: true,
+            }),
+          },
+          after: {
+            data: () => ({
+              toUid: "user_target",
+              fromUid: "user_sender",
+              type: "reactionReceived",
+              title: "200 VFIRE｜格別の熱量",
+              body: "user_senderさんから最大級の応援。「タスク」に205回のVFIREが灯りました。",
+              sendPush: false,
+              reactionCount: 205,
+              emoji: null,
+              vBurstNotified: true,
+              relatedId: "post_burst_123",
+            }),
+          },
+        },
+      };
+
+      await sendPushNotification.run(event);
+      restoreLogs();
+
+      const skippedLog = logs.find(l => l.includes("push skipped by design"));
+      assert(skippedLog, "Test 8 Failed: Post-burst V FIRE tap was not skipped");
+      console.log("✔ Test 8 Passed: Subsequent tap after V-BURST correctly skipped push (no duplicate spam).");
+    }
+
+    console.log("\nALL 8 BACKEND LOGIC TESTS PASSED SUCCESSFULLY! 🎉");
   } finally {
     restoreLogs();
   }

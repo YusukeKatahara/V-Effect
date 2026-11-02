@@ -84,6 +84,14 @@ class DirectChatRoom {
   final Map<String, DirectChatParticipant> participantDetails;
   final DirectChatLastMessage? lastMessage;
   final Map<String, int> unreadCounts;
+  /// 各参加者が最後にチャットを開いた/読んだ日時（タイムスタンプカーソル方式）
+  final Map<String, DateTime> lastReadAt;
+  /// ピン留めしているユーザーのUID一覧
+  final List<String> pinnedUids;
+  /// 通知をオフ（非通知）にしているユーザーのUID一覧
+  final List<String> mutedUids;
+  /// トークを削除（自分の一覧から非表示）にしているユーザーのUID一覧
+  final List<String> hiddenUids;
   final DateTime updatedAt;
 
   const DirectChatRoom({
@@ -92,6 +100,10 @@ class DirectChatRoom {
     required this.participantDetails,
     this.lastMessage,
     this.unreadCounts = const {},
+    this.lastReadAt = const {},
+    this.pinnedUids = const [],
+    this.mutedUids = const [],
+    this.hiddenUids = const [],
     required this.updatedAt,
   });
 
@@ -115,6 +127,20 @@ class DirectChatRoom {
   int getUnreadCount(String currentUid) {
     return unreadCounts[currentUid] ?? 0;
   }
+
+  /// 指定したユーザーが最後にチャットを読んだ日時を取得
+  DateTime? getLastReadAt(String uid) {
+    return lastReadAt[uid];
+  }
+
+  /// 指定したユーザーがこのチャットをピン留めしているか
+  bool isPinned(String uid) => pinnedUids.contains(uid);
+
+  /// 指定したユーザーがこのチャットを非通知にしているか
+  bool isMuted(String uid) => mutedUids.contains(uid);
+
+  /// 指定したユーザーがこのチャットを非表示（削除）にしているか
+  bool isHidden(String uid) => hiddenUids.contains(uid);
 
   factory DirectChatRoom.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
@@ -144,6 +170,21 @@ class DirectChatRoom {
       });
     }
 
+    final rawLastRead = data['lastReadAt'] as Map<String, dynamic>?;
+    final lastReadMap = <String, DateTime>{};
+    if (rawLastRead != null) {
+      rawLastRead.forEach((key, value) {
+        if (value is Timestamp) {
+          lastReadMap[key] = value.toDate();
+        } else if (value is String) {
+          final parsed = DateTime.tryParse(value);
+          if (parsed != null) {
+            lastReadMap[key] = parsed;
+          }
+        }
+      });
+    }
+
     DateTime parsedUpdated = DateTime.now();
     final rawUpdated = data['updatedAt'];
     if (rawUpdated is Timestamp) {
@@ -151,6 +192,21 @@ class DirectChatRoom {
     } else if (rawUpdated is String) {
       parsedUpdated = DateTime.tryParse(rawUpdated) ?? DateTime.now();
     }
+
+    final pinnedUidsList = (data['pinnedUids'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
+
+    final mutedUidsList = (data['mutedUids'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
+
+    final hiddenUidsList = (data['hiddenUids'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
 
     return DirectChatRoom(
       id: doc.id,
@@ -160,6 +216,10 @@ class DirectChatRoom {
           ? DirectChatLastMessage.fromMap(data['lastMessage'] as Map<String, dynamic>?)
           : null,
       unreadCounts: unreadMap,
+      lastReadAt: lastReadMap,
+      pinnedUids: pinnedUidsList,
+      mutedUids: mutedUidsList,
+      hiddenUids: hiddenUidsList,
       updatedAt: parsedUpdated,
     );
   }
@@ -170,11 +230,20 @@ class DirectChatRoom {
       detailsData[key] = value.toMap();
     });
 
+    final lastReadData = <String, dynamic>{};
+    lastReadAt.forEach((key, value) {
+      lastReadData[key] = Timestamp.fromDate(value);
+    });
+
     return {
       'participants': participants,
       'participantDetails': detailsData,
       'lastMessage': lastMessage?.toMap(),
       'unreadCounts': unreadCounts,
+      'lastReadAt': lastReadData,
+      'pinnedUids': pinnedUids,
+      'mutedUids': mutedUids,
+      'hiddenUids': hiddenUids,
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
   }

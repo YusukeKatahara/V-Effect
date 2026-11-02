@@ -2586,4 +2586,55 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statusNoteQuickPreset4 => 'Morning routine ☀️';
+
+  @override
+  String get directChatPeekTitle => 'Previewing (Unread maintained)';
+
+  @override
+  String get directChatPeekOpenChat => 'Open Chat';
+
+  @override
+  String get directChatPeekMarkAsRead => 'Mark as Read';
+
+  @override
+  String get directChatPeekViewProfile => 'View Profile';
+
+  @override
+  String get directChatPeekQuickCheer => '⚡ Quick Cheer';
+
+  @override
+  String get directChatPeekCheerSent => 'Cheer sent! 🔥';
+
+  @override
+  String get directChatPin => 'Pin';
+
+  @override
+  String get directChatUnpin => 'Unpin';
+
+  @override
+  String get directChatMute => 'Mute';
+
+  @override
+  String get directChatUnmute => 'Unmute';
+
+  @override
+  String get directChatDeleteConfirmTitle => 'Delete Chat?';
+
+  @override
+  String get directChatDeleteConfirmMessage => 'This chat history will be deleted from your device. The other person\'s history will not be deleted.';
+
+  @override
+  String get directChatPinnedToast => 'Chat pinned';
+
+  @override
+  String get directChatUnpinnedToast => 'Chat unpinned';
+
+  @override
+  String get directChatMutedToast => 'Notifications muted';
+
+  @override
+  String get directChatUnmutedToast => 'Notifications unmuted';
+
+  @override
+  String get directChatDeletedToast => 'Chat deleted';
 }

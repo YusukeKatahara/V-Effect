@@ -4960,6 +4960,108 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'朝活スタート☀️'**
   String get statusNoteQuickPreset4;
+
+  /// No description provided for @directChatPeekTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'プレビュー中（既読はつきません）'**
+  String get directChatPeekTitle;
+
+  /// No description provided for @directChatPeekOpenChat.
+  ///
+  /// In ja, this message translates to:
+  /// **'チャットを開く'**
+  String get directChatPeekOpenChat;
+
+  /// No description provided for @directChatPeekMarkAsRead.
+  ///
+  /// In ja, this message translates to:
+  /// **'既読にする'**
+  String get directChatPeekMarkAsRead;
+
+  /// No description provided for @directChatPeekViewProfile.
+  ///
+  /// In ja, this message translates to:
+  /// **'プロフィールを見る'**
+  String get directChatPeekViewProfile;
+
+  /// No description provided for @directChatPeekQuickCheer.
+  ///
+  /// In ja, this message translates to:
+  /// **'⚡ クイック応援'**
+  String get directChatPeekQuickCheer;
+
+  /// No description provided for @directChatPeekCheerSent.
+  ///
+  /// In ja, this message translates to:
+  /// **'応援メッセージを送りました！🔥'**
+  String get directChatPeekCheerSent;
+
+  /// No description provided for @directChatPin.
+  ///
+  /// In ja, this message translates to:
+  /// **'ピン留め'**
+  String get directChatPin;
+
+  /// No description provided for @directChatUnpin.
+  ///
+  /// In ja, this message translates to:
+  /// **'ピン解除'**
+  String get directChatUnpin;
+
+  /// No description provided for @directChatMute.
+  ///
+  /// In ja, this message translates to:
+  /// **'非通知'**
+  String get directChatMute;
+
+  /// No description provided for @directChatUnmute.
+  ///
+  /// In ja, this message translates to:
+  /// **'通知ON'**
+  String get directChatUnmute;
+
+  /// No description provided for @directChatDeleteConfirmTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'トークを削除しますか？'**
+  String get directChatDeleteConfirmTitle;
+
+  /// No description provided for @directChatDeleteConfirmMessage.
+  ///
+  /// In ja, this message translates to:
+  /// **'このトーク履歴がお使いの端末から削除されます。相手側の履歴は削除されません。'**
+  String get directChatDeleteConfirmMessage;
+
+  /// No description provided for @directChatPinnedToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'トークをピン留めしました'**
+  String get directChatPinnedToast;
+
+  /// No description provided for @directChatUnpinnedToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'ピン留めを解除しました'**
+  String get directChatUnpinnedToast;
+
+  /// No description provided for @directChatMutedToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'通知をオフにしました'**
+  String get directChatMutedToast;
+
+  /// No description provided for @directChatUnmutedToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'通知をオンにしました'**
+  String get directChatUnmutedToast;
+
+  /// No description provided for @directChatDeletedToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'トークを削除しました'**
+  String get directChatDeletedToast;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

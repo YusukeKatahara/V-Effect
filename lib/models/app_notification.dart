@@ -187,6 +187,38 @@ class AppNotification {
     }
   }
 
+  AppNotification copyWith({
+    String? id,
+    String? toUid,
+    NotificationType? type,
+    String? title,
+    String? body,
+    String? fromUid,
+    String? relatedId,
+    int? reactionCount,
+    String? emoji,
+    bool? isRead,
+    bool? isProcessed,
+    bool? sendPush,
+    DateTime? createdAt,
+  }) {
+    return AppNotification(
+      id: id ?? this.id,
+      toUid: toUid ?? this.toUid,
+      type: type ?? this.type,
+      title: title ?? this.title,
+      body: body ?? this.body,
+      fromUid: fromUid ?? this.fromUid,
+      relatedId: relatedId ?? this.relatedId,
+      reactionCount: reactionCount ?? this.reactionCount,
+      emoji: emoji ?? this.emoji,
+      isRead: isRead ?? this.isRead,
+      isProcessed: isProcessed ?? this.isProcessed,
+      sendPush: sendPush ?? this.sendPush,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
   Map<String, dynamic> toFirestore() => {
         fieldToUid: toUid,
         fieldType: type.name,

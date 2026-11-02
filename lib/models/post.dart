@@ -154,7 +154,9 @@ class Post {
           bgmTitle == other.bgmTitle &&
           bgmArtist == other.bgmArtist &&
           bgmArtworkUrl == other.bgmArtworkUrl &&
-          isSecret == other.isSecret;
+          isSecret == other.isSecret &&
+          isPublic == other.isPublic &&
+          isRescuePost == other.isRescuePost;
 
   @override
   int get hashCode =>
@@ -174,7 +176,9 @@ class Post {
       bgmTitle.hashCode ^
       bgmArtist.hashCode ^
       bgmArtworkUrl.hashCode ^
-      isSecret.hashCode;
+      isSecret.hashCode ^
+      isPublic.hashCode ^
+      isRescuePost.hashCode;
 
   bool _listEquals(List? a, List? b) {
     if (a == null) return b == null;
@@ -252,6 +256,7 @@ class Post {
     String? bgmArtworkUrl,
     bool? isSecret,
     bool? isPublic,
+    bool? isRescuePost,
   }) {
     return Post(
       id: id ?? this.id,
@@ -272,6 +277,7 @@ class Post {
       bgmArtworkUrl: bgmArtworkUrl ?? this.bgmArtworkUrl,
       isSecret: isSecret ?? this.isSecret,
       isPublic: isPublic ?? this.isPublic,
+      isRescuePost: isRescuePost ?? this.isRescuePost,
     );
   }
 }

@@ -9,6 +9,7 @@ import '../../../models/post.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/service_providers.dart';
 import '../../../widgets/reaction_avatars.dart';
+import '../../home/components/rescue_speech_bubble.dart';
 import 'auto_size_text.dart';
 import 'hero_task_item.dart';
 import 'pulse_camera_button.dart';
@@ -269,7 +270,14 @@ class TaskCardState extends ConsumerState<TaskCard> {
 
     final blurRadius = isTop ? (postCount >= 2 ? 40.0 : 30.0) : 10.0;
 
-    return Container(
+    // 自分が救済モードで投稿している場合、手前のカード上部に救済吹き出しバッジを表示するための対象投稿を特定
+    final Post? rescuePost = isTop
+        ? (currentPost != null && currentPost.isRescuePost
+            ? currentPost
+            : sortedPosts.where((p) => p.isRescuePost).firstOrNull)
+        : null;
+
+    final cardWidget = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: bgColorBottom,
@@ -352,6 +360,29 @@ class TaskCardState extends ConsumerState<TaskCard> {
           ],
         ),
       ),
+    );
+
+    if (rescuePost == null) {
+      return cardWidget;
+    }
+
+    final rescueReactionCount = ref.watch(
+      vfireProvider.select((state) => state.getAdjustedReactionCount(rescuePost)),
+    );
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        cardWidget,
+        Positioned(
+          top: -44,
+          left: 20,
+          child: RescueSpeechBubble(
+            postId: rescuePost.id,
+            currentCount: rescueReactionCount,
+          ),
+        ),
+      ],
     );
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/direct_chat.dart';
+import 'push_notification_service.dart';
 
 /// ダイレクトメッセージの送受信・Firestore通信を担当するサービスクラス
 class DirectChatService {
@@ -22,12 +23,33 @@ class DirectChatService {
         .map((snapshot) {
       final rooms = snapshot.docs
           .map((doc) => DirectChatRoom.fromFirestore(doc))
+          .where((room) => !room.isHidden(currentUid)) // 削除（非表示）されたトークを除外
           .toList();
-      rooms.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+      // ソート順: 1. ピン留めされているトークを上部に固定, 2. 更新日時の新しい順
+      rooms.sort((a, b) {
+        final aPinned = a.isPinned(currentUid);
+        final bPinned = b.isPinned(currentUid);
+        if (aPinned && !bPinned) return -1;
+        if (!aPinned && bPinned) return 1;
+        return b.updatedAt.compareTo(a.updatedAt);
+      });
       return rooms;
     }).handleError((error) {
       debugPrint('DirectChatService getRoomsStream error (suppressed): $error');
       return <DirectChatRoom>[];
+    });
+  }
+
+  /// 指定したチャットルーム単体をリアルタイム購読（相手の既読状況・メタデータ同期用）
+  Stream<DirectChatRoom?> getRoomStream(String chatId) {
+    if (chatId.isEmpty) return Stream.value(null);
+    return _chatsCollection.doc(chatId).snapshots().map((doc) {
+      if (!doc.exists) return null;
+      return DirectChatRoom.fromFirestore(doc);
+    }).handleError((error) {
+      debugPrint('DirectChatService getRoomStream error (suppressed): $error');
+      return null;
     });
   }
 
@@ -104,6 +126,10 @@ class DirectChatService {
         currentUid: 0,
         otherUid: 0,
       },
+      lastReadAt: {
+        currentUid: DateTime.now(),
+        otherUid: DateTime.now(),
+      },
       updatedAt: DateTime.now(),
     );
 
@@ -167,6 +193,8 @@ class DirectChatService {
         },
         'unreadCounts.$otherUid': FieldValue.increment(1),
         'unreadCounts.$senderId': 0,
+        'lastReadAt.$senderId': FieldValue.serverTimestamp(),
+        'hiddenUids': FieldValue.arrayRemove([senderId, otherUid]), // 新着メッセージで非表示を解除
         'updatedAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
@@ -175,7 +203,7 @@ class DirectChatService {
     await batch.commit();
   }
 
-  /// 未読メッセージを既読にする
+  /// 未読メッセージを既読にする（タイムスタンプ・カーソル方式により1回のWriteで完了）
   Future<void> markAsRead({
     required String chatId,
     required String currentUid,
@@ -189,32 +217,23 @@ class DirectChatService {
         return;
       }
 
-      // 未読数を0にリセット
+      // 未読数を0にリセットし、自分の最終閲覧タイムスタンプを現在時刻に更新
       await roomRef.update({
         'unreadCounts.$currentUid': 0,
+        'lastReadAt.$currentUid': FieldValue.serverTimestamp(),
       });
-
-      // 相手が送信した未読メッセージを既読に更新（直近20件）
-      final unreadMessages = await roomRef
-          .collection('messages')
-          .where('senderId', isNotEqualTo: currentUid)
-          .where('isRead', isEqualTo: false)
-          .limit(20)
-          .get();
-
-      if (unreadMessages.docs.isNotEmpty) {
-        final batch = _firestore.batch();
-        for (final doc in unreadMessages.docs) {
-          batch.update(doc.reference, {'isRead': true});
-        }
-        await batch.commit();
-      }
 
       // アプリ内通知欄の該当DM通知ドキュメント（dm_{currentUid}_{chatId}）も削除して通知欄をクリーンアップ
       final notifDocId = 'dm_${currentUid}_$chatId';
-      _firestore.collection('notifications').doc(notifDocId).delete().catchError((e) {
+      await _firestore.collection('notifications').doc(notifDocId).delete().catchError((e) {
         debugPrint('DirectChatService delete notification error (suppressed): $e');
       });
+
+      // OS通知センターに残っている該当チャットのプッシュ通知をピンポイントで消去
+      await PushNotificationService.instance.clearChatNotifications(chatId);
+
+      // 未読件数が減少したため、アプリアイコンバッジを最新状態に再同期
+      await PushNotificationService.instance.syncBadgeCount();
     } catch (e) {
       debugPrint('DirectChatService markAsRead error (suppressed): $e');
     }
@@ -259,6 +278,57 @@ class DirectChatService {
       }
     } catch (e) {
       debugPrint('DirectChatService toggleReaction error: $e');
+    }
+  }
+
+  /// チャットルームのピン留め状態を切り替え
+  Future<void> togglePin({
+    required String chatId,
+    required String uid,
+    required bool isPinned,
+  }) async {
+    if (chatId.isEmpty || uid.isEmpty) return;
+    try {
+      await _chatsCollection.doc(chatId).update({
+        'pinnedUids': isPinned
+            ? FieldValue.arrayUnion([uid])
+            : FieldValue.arrayRemove([uid]),
+      });
+    } catch (e) {
+      debugPrint('DirectChatService togglePin error: $e');
+    }
+  }
+
+  /// チャットルームの非通知（ミュート）状態を切り替え
+  Future<void> toggleMute({
+    required String chatId,
+    required String uid,
+    required bool isMuted,
+  }) async {
+    if (chatId.isEmpty || uid.isEmpty) return;
+    try {
+      await _chatsCollection.doc(chatId).update({
+        'mutedUids': isMuted
+            ? FieldValue.arrayUnion([uid])
+            : FieldValue.arrayRemove([uid]),
+      });
+    } catch (e) {
+      debugPrint('DirectChatService toggleMute error: $e');
+    }
+  }
+
+  /// トークを自分の一覧から削除（非表示）にする
+  Future<void> hideRoom({
+    required String chatId,
+    required String uid,
+  }) async {
+    if (chatId.isEmpty || uid.isEmpty) return;
+    try {
+      await _chatsCollection.doc(chatId).update({
+        'hiddenUids': FieldValue.arrayUnion([uid]),
+      });
+    } catch (e) {
+      debugPrint('DirectChatService hideRoom error: $e');
     }
   }
 }

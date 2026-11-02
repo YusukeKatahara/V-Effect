@@ -76,6 +76,13 @@ final directChatMessagesStreamProvider =
   return chatService.getMessagesStream(chatId);
 });
 
+/// 指定チャットルーム情報（相手の最終既読時刻など）のリアルタイム購読プロバイダー
+final directChatRoomStreamProvider =
+    StreamProvider.autoDispose.family<DirectChatRoom?, String>((ref, chatId) {
+  final chatService = ref.watch(directChatServiceProvider);
+  return chatService.getRoomStream(chatId);
+});
+
 /// ダイレクトメッセージの未読合計数を購読するプロバイダー
 final directChatTotalUnreadCountProvider = StreamProvider.autoDispose<int>((ref) {
   final uid = ref.watch(currentAuthUidProvider);

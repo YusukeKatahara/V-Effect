@@ -261,7 +261,7 @@ class NotificationService {
     return isSameRelated || (isSameFrom && isSameBody && isCloseInTime);
   }
 
-  /// 全ての未読通知を既読にします
+  /// 全ての未読通知を既読にします（※DM通知はチャットを開くまで既読にしないため除外）
   Future<void> markAllAsRead() async {
     final myUid = _auth.currentUser!.uid;
     final snap = await _notificationsRef
@@ -272,10 +272,18 @@ class NotificationService {
     if (snap.docs.isEmpty) return;
 
     final batch = _db.batch();
+    var hasUpdates = false;
     for (final doc in snap.docs) {
+      // ダイレクトメッセージ通知は、該当チャットを開いて既読にするまで未読のまま維持する
+      if (doc.data().type == NotificationType.directMessage) {
+        continue;
+      }
       batch.update(doc.reference, {AppNotification.fieldIsRead: true});
+      hasUpdates = true;
     }
-    await batch.commit();
+    if (hasUpdates) {
+      await batch.commit();
+    }
   }
 
   /// 通知を1件削除します

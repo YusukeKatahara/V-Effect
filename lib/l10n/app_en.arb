@@ -1214,6 +1214,23 @@
   "statusNoteQuickPreset1": "Focus mode on 🔥",
   "statusNoteQuickPreset2": "Today's task done ✨",
   "statusNoteQuickPreset3": "Let's do our best 💪",
-  "statusNoteQuickPreset4": "Morning routine ☀️"
+  "statusNoteQuickPreset4": "Morning routine ☀️",
+  "directChatPeekTitle": "Previewing (Unread maintained)",
+  "directChatPeekOpenChat": "Open Chat",
+  "directChatPeekMarkAsRead": "Mark as Read",
+  "directChatPeekViewProfile": "View Profile",
+  "directChatPeekQuickCheer": "⚡ Quick Cheer",
+  "directChatPeekCheerSent": "Cheer sent! 🔥",
+  "directChatPin": "Pin",
+  "directChatUnpin": "Unpin",
+  "directChatMute": "Mute",
+  "directChatUnmute": "Unmute",
+  "directChatDeleteConfirmTitle": "Delete Chat?",
+  "directChatDeleteConfirmMessage": "This chat history will be deleted from your device. The other person's history will not be deleted.",
+  "directChatPinnedToast": "Chat pinned",
+  "directChatUnpinnedToast": "Chat unpinned",
+  "directChatMutedToast": "Notifications muted",
+  "directChatUnmutedToast": "Notifications unmuted",
+  "directChatDeletedToast": "Chat deleted"
 }
 

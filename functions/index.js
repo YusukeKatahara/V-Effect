@@ -53,13 +53,14 @@ async function sendPushToUser(toUid, title, body, dataPayload = {}, options = {}
   // 通知タイプごとの詳細設定をチェック
   const type = dataPayload.type || "";
   const isEmojiReaction = !!dataPayload.emoji && String(dataPayload.emoji).trim().length > 0;
+  const isVBurst = dataPayload.isVBurst === "true";
   if (type === "reactionReceived") {
-    if (!isEmojiReaction) {
-      console.log(`[Push] V FIRE push is disabled globally by design for user ${toUid}. Skipping.`);
+    if (!isEmojiReaction && !isVBurst) {
+      console.log(`[Push] Regular V FIRE push is disabled globally by design for user ${toUid}. Skipping.`);
       return;
     }
     if (userData.reactionNotifications === false) {
-      console.log(`[Push] User ${toUid} has reactionNotifications disabled for emoji. Skipping.`);
+      console.log(`[Push] User ${toUid} has reactionNotifications disabled. Skipping.`);
       return;
     }
   }
@@ -140,7 +141,9 @@ async function sendPushToUser(toUid, title, body, dataPayload = {}, options = {}
         channelId: type === "directMessage" ? "veffect_dm_channel_v2" : "veffect_notifications",
         ...(type === "directMessage" ? { sound: "dm_notification" } : { defaultSound: true }),
         notificationCount: unreadCount,
-        ...(collapseId ? { tag: collapseId } : {}),
+        ...(collapseId
+          ? { tag: collapseId }
+          : (type === "directMessage" ? { tag: `dm_${stringData.chatId || "chat"}` } : {})),
       },
     },
     apns: {
@@ -258,8 +261,25 @@ exports.sendPushNotification = onDocumentWritten(
         }
       }
 
-      // 🔥 V FIRE（連打リアクション）：端末プッシュ通知は送出せずアプリ内お知らせのみとする
+      // 🔥 V FIRE（連打リアクション）：通常は端末プッシュ通知をスキップするが、
+      // 累計200回マイルストーン（V-BURST）到達時（before?.vBurstNotified !== true && after.vBurstNotified === true）に限り特別プッシュを送信する。
       if (!isEmojiReaction) {
+        const isVBurst = after.vBurstNotified === true && (!before || before.vBurstNotified !== true);
+        if (isVBurst && sendPush !== false) {
+          console.log(`[PushTrigger] 🔥 V-BURST milestone reached (200+ VFIRE) for ${event.params.notificationId}! Sending special push.`);
+          const shortPostId = String(relatedId || "").slice(-16);
+          const shortFromUid = String(fromUid || "").slice(-16);
+          const reactionCollapseId = `vburst_${shortPostId}_${shortFromUid}`;
+          const payload = {
+            type: type || "",
+            relatedId: relatedId || "",
+            fromUid: fromUid || "",
+            isVBurst: "true",
+          };
+          await sendPushToUser(toUid, title, body, payload, { collapseId: reactionCollapseId });
+          return;
+        }
+
         console.log(`[PushTrigger] V FIRE reaction notification push skipped by design for ${event.params.notificationId}.`);
         return;
       }
@@ -2098,7 +2118,7 @@ exports.onUserStreakUpdated = onDocumentUpdated(
 
 /**
  * 投稿のリアクション更新時、救済投稿が150 VFIREに到達した際のストリーク完全復活処理
- * サーバー側でAdmin SDKを用いて安全にストリークを復元し、協力フレンドへ感謝通知を配信する
+ * サーバー側でAdmin SDKを用いて安全にストリークを復元し、本人および協力フレンドへ復活・感謝通知を配信する
  */
 exports.onPostUpdated = onDocumentUpdated(
   "posts/{postId}",
@@ -2124,7 +2144,7 @@ exports.onPostUpdated = onDocumentUpdated(
         // 1. 投稿の isRescuePost を解除
         await event.data.after.ref.update({ isRescuePost: false });
 
-        // 2. ユーザーの isRescueActive を解除し、ストリークを完全復元
+        // 2. ユーザーの isRescueActive を解除し、ストリーク（および過去最高記録 maxStreak）を完全復元
         const userRef = db.collection("users").doc(postUserId);
         const userSnap = await userRef.get();
         if (!userSnap.exists) return;
@@ -2133,19 +2153,62 @@ exports.onPostUpdated = onDocumentUpdated(
         const currentStreak = Number(userData.streak) || 0;
         const prevStreak = Number(userData.prevStreak) || currentStreak;
         const restoredStreak = Math.max(currentStreak, prevStreak + 1, 1);
+        const currentMaxStreak = Number(userData.maxStreak) || 0;
+        const newMaxStreak = Math.max(currentMaxStreak, restoredStreak);
 
         await userRef.update({
           isRescueActive: false,
           streak: restoredStreak,
+          maxStreak: newMaxStreak,
         });
 
-        // 3. 応援してくれたフレンド（リアクションしてくれた人）全員に感謝通知を送信
+        // 3. 救済された本人宛てにお祝い通知を作成（sendPush: true により FCM プッシュも自動送信）
+        const userIsEn = userData.language === "en";
+        const selfTitle = userIsEn
+          ? "🔥 Rescue Complete! Streak Revived!"
+          : "🔥 救済達成！ストリークが完全復活！";
+        const selfBody = userIsEn
+          ? `With your friends' fiery support, your ${restoredStreak}-day streak has risen from the ashes!🔥`
+          : `仲間たちの熱いVFIREが集まり、あなたの${restoredStreak}日間のストリークが息を吹き返しました！🔥`;
+
+        const selfNotifRef = db.collection("notifications").doc(`rescue_revived_self_${postId}`);
+        await selfNotifRef.set({
+          toUid: postUserId,
+          fromUid: postUserId,
+          type: "rescueRevived",
+          relatedId: postId,
+          title: selfTitle,
+          body: selfBody,
+          sendPush: true,
+          isRead: false,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+
+        // 4. 応援してくれたフレンド全員（VFIRE連打してくれた人 ＋ 絵文字リアクションしてくれた人）に感謝通知を送信
+        // クライアント側の _sendReactionNotification (notifications への書き込み) 完了を確実に待つため 1.5 秒待機
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+
         const username = userData.username || "フレンド";
         const userReactions = afterData.userReactions || {};
-        const helperUids = Object.keys(userReactions);
+        const emojiReactedUserIds = Array.isArray(afterData.emojiReactedUserIds) ? afterData.emojiReactedUserIds : [];
+        const helperUidSet = new Set([
+          ...Object.keys(userReactions),
+          ...emojiReactedUserIds.map((id) => String(id)),
+        ]);
+
+        // notifications コレクションから当該投稿へのリアクション通知（VFIRE・絵文字）送信者を抽出
+        const reactionNotifsSnap = await db.collection("notifications")
+          .where("relatedId", "==", postId)
+          .get();
+        reactionNotifsSnap.forEach((doc) => {
+          const d = doc.data();
+          if (d.type === "reactionReceived" && d.fromUid) {
+            helperUidSet.add(String(d.fromUid));
+          }
+        });
 
         // 重複防止しつつ自分以外のヘルパーUIDを抽出
-        const targetFriendUids = [...new Set(helperUids)].filter((uid) => uid !== postUserId);
+        const targetFriendUids = [...helperUidSet].filter((uid) => uid && uid !== postUserId);
 
         if (targetFriendUids.length > 0) {
           const friendRefs = targetFriendUids.map((fUid) => db.collection("users").doc(fUid));
@@ -2181,7 +2244,9 @@ exports.onPostUpdated = onDocumentUpdated(
           });
 
           await batch.commit();
-          console.log(`[Rescue Revival] Sent revival notifications to ${targetFriendUids.length} helpers for user ${postUserId}`);
+          console.log(`[Rescue Revival] Sent revival notifications to self and ${targetFriendUids.length} helpers for user ${postUserId}`);
+        } else {
+          console.log(`[Rescue Revival] Sent revival notification to self for user ${postUserId} (no external helpers found)`);
         }
       } catch (error) {
         console.error(`[Rescue Revival] Error restoring streak for post ${postId}:`, error);
@@ -2529,6 +2594,13 @@ exports.sendDirectMessageNotification = onDocumentCreated(
       // 送信相手のUIDを特定
       const recipientUid = participants.find((uid) => uid !== senderId);
       if (!recipientUid) return;
+
+      // 受信者がこのチャットを「非通知（ミュート）」に設定している場合は通知をスキップ
+      const mutedUids = chatData.mutedUids || [];
+      if (mutedUids.includes(recipientUid)) {
+        console.log(`[Push] Chat ${chatId} is muted by recipient ${recipientUid}. Skipping push notification.`);
+        return;
+      }
 
       // 送信者の名前・アイコンURLを取得（ルーム内の非正規化データを優先し、未設定時は users/{senderId} から補完）
       const senderInfo = participantDetails[senderId] || {};

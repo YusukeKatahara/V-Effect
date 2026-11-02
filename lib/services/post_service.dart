@@ -830,6 +830,11 @@ class PostService {
           reactionCount = existingCount + currentIncrement;
         }
 
+        final alreadyBurstNotified = data['vBurstNotified'] as bool? ?? false;
+        // 単一投稿に対して累計200回到達、かつまだ特別通知を送っていない瞬間
+        final isReachingMilestone200 = !isEmoji && reactionCount >= 200 && !alreadyBurstNotified;
+        final isBurstActive = !isEmoji && reactionCount >= 200;
+
         if (isEmoji) {
           if (isEn) {
             title = '✨ Reaction';
@@ -837,6 +842,15 @@ class PostService {
           } else {
             title = '✨ リアクション';
             body = '$myUsernameさんが「$postTaskName」に「$emoji」を贈りました！';
+          }
+        } else if (isBurstActive) {
+          // 200 VFIRE 達成時のスマート・ハイエンドな特別文言
+          if (isEn) {
+            title = '200 VFIRE｜Extraordinary Energy';
+            body = 'Maximum support from $myUsername. $reactionCount VFIREs ignited for "$postTaskName".';
+          } else {
+            title = '200 VFIRE｜格別の熱量';
+            body = '$myUsernameさんから最大級の応援。「$postTaskName」に$reactionCount回のVFIREが灯りました。';
           }
         } else {
           final random = Random();
@@ -879,6 +893,9 @@ class PostService {
           }
         }
 
+        final shouldSendPush = isEmoji || isReachingMilestone200;
+        final markAsUnread = isEmoji || isReachingMilestone200;
+
         final notifData = {
           'toUid': postOwnerId,
           'fromUid': myUid,
@@ -889,10 +906,11 @@ class PostService {
           'lastIncrement': currentIncrement, // 今回追加された送信数
           'title': title,
           'body': body,
-          'sendPush': isEmoji, // 絵文字リアクションはプッシュ通知あり、V FIREは連打されるためアプリ内のみ
-          // V FIREは未読バッジを付けない仕様のため最初から既読(isRead: true)として保存する。
-          // 絵文字リアクションは未読バッジを点灯させるため isRead: false とする。
-          'isRead': !isEmoji, 
+          'vBurstNotified': alreadyBurstNotified || isReachingMilestone200,
+          'sendPush': shouldSendPush, // 絵文字リアクションまたは200回マイルストーン達成時はプッシュ通知あり
+          // 絵文字リアクションまたは200回到達時は未読バッジを点灯させるため isRead: false とする。
+          // 通常のVFIRE連打中はバッジを点灯させないため isRead: true とする。
+          'isRead': !markAsUnread, 
           // timestamp は常に最新に更新（一覧で一番上にくるように）
           'createdAt': FieldValue.serverTimestamp(),
         };

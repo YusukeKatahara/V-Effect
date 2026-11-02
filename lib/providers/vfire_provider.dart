@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/post_service.dart';
@@ -74,10 +75,17 @@ class VFireNotifier extends Notifier<VFireState> {
 
     // 1. UI用に即座にローカルStateをインクリメント
     final currentLocalInc = state.localIncrements[post.id] ?? 0;
+    final newLocalInc = currentLocalInc + 1;
+    
+    // 200連打（V-BURST）到達時に重厚なHapticフィードバックを実行
+    if (newLocalInc == 200) {
+      HapticFeedback.heavyImpact();
+    }
+
     state = state.copyWith(
       localIncrements: {
         ...state.localIncrements,
-        post.id: currentLocalInc + 1,
+        post.id: newLocalInc,
       },
     );
 

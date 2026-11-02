@@ -80,6 +80,45 @@ import google_mobile_ads
       }
     })
 
+    // 通知制御（チャット既読時に該当チャットのOS通知センター通知をピンポイント消去）用 MethodChannel
+    let notificationChannel = FlutterMethodChannel(
+      name: "com.veffect.app/notifications",
+      binaryMessenger: flutterEngine.binaryMessenger
+    )
+    notificationChannel.setMethodCallHandler({ (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
+      switch call.method {
+      case "clearChatNotifications":
+        guard let args = call.arguments as? [String: Any],
+              let chatId = args["chatId"] as? String else {
+          result(FlutterError(code: "INVALID_ARGUMENT", message: "chatId is required", details: nil))
+          return
+        }
+        if #available(iOS 10.0, *) {
+          UNUserNotificationCenter.current().getDeliveredNotifications { notifications in
+            let targetThread = "dm_\(chatId)"
+            let matchingIds = notifications.filter { notif in
+              if notif.request.content.threadIdentifier == targetThread {
+                return true
+              }
+              if let cId = notif.request.content.userInfo["chatId"] as? String, cId == chatId {
+                return true
+              }
+              return false
+            }.map { $0.request.identifier }
+
+            if !matchingIds.isEmpty {
+              UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: matchingIds)
+            }
+            result(matchingIds.count)
+          }
+        } else {
+          result(0)
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    })
+
     // カスタム広告ファクトリを "customNativeAd" というIDで登録
     let factory = MyNativeAdFactory()
     FLTGoogleMobileAdsPlugin.registerNativeAdFactory(

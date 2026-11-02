@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../config/app_colors.dart';
 import '../../config/routes.dart';
+import '../../models/direct_chat.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/direct_chat_provider.dart';
 import '../../providers/service_providers.dart';
 import 'components/status_notes_bar.dart';
+import 'components/direct_chat_peek_dialog.dart';
 import 'direct_chat_screen.dart';
 
 /// チャット一覧画面（下部ピルバーのDMタブ・およびプッシュ遷移の両対応）
@@ -43,6 +46,122 @@ class _DirectChatListScreenState extends ConsumerState<DirectChatListScreen> {
         otherPhotoUrl: otherPhotoUrl,
         otherStreak: otherStreak,
         replyNoteText: replyNoteText,
+      ),
+    );
+  }
+
+  /// ピン留めの切り替え
+  Future<void> _togglePin(DirectChatRoom room, String currentUid) async {
+    final l10n = AppLocalizations.of(context)!;
+    final isPinned = room.isPinned(currentUid);
+    await ref.read(directChatServiceProvider).togglePin(
+          chatId: room.id,
+          uid: currentUid,
+          isPinned: !isPinned,
+        );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            !isPinned ? l10n.directChatPinnedToast : l10n.directChatUnpinnedToast,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  /// 非通知（消音）の切り替え
+  Future<void> _toggleMute(DirectChatRoom room, String currentUid) async {
+    final l10n = AppLocalizations.of(context)!;
+    final isMuted = room.isMuted(currentUid);
+    await ref.read(directChatServiceProvider).toggleMute(
+          chatId: room.id,
+          uid: currentUid,
+          isMuted: !isMuted,
+        );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            !isMuted ? l10n.directChatMutedToast : l10n.directChatUnmutedToast,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  /// トーク削除の確認ダイアログ表示と実行
+  void _confirmDeleteChat(BuildContext context, DirectChatRoom room, String currentUid) {
+    final l10n = AppLocalizations.of(context)!;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.bgElevated,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          l10n.directChatDeleteConfirmTitle,
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.bold,
+            fontSize: 17,
+          ),
+        ),
+        content: Text(
+          l10n.directChatDeleteConfirmMessage,
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(
+              l10n.directChatCancel,
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(directChatServiceProvider).hideRoom(
+                    chatId: room.id,
+                    uid: currentUid,
+                  );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      l10n.directChatDeletedToast,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    duration: const Duration(seconds: 2),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+            child: Text(
+              l10n.directChatDelete,
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -386,97 +505,185 @@ class _DirectChatListScreenState extends ConsumerState<DirectChatListScreen> {
                         final otherParticipant = room.getOtherParticipant(currentUid);
                         final unreadCount = room.getUnreadCount(currentUid);
                         final lastMsg = room.lastMessage;
+                        final isPinned = room.isPinned(currentUid);
+                        final isMuted = room.isMuted(currentUid);
 
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                          leading: CircleAvatar(
-                            radius: 26,
-                            backgroundColor: AppColors.grey20,
-                            backgroundImage: otherParticipant?.photoUrl != null
-                                ? CachedNetworkImageProvider(otherParticipant!.photoUrl!)
-                                : null,
-                            child: otherParticipant?.photoUrl == null
-                                ? Text(
-                                    otherParticipant?.name.isNotEmpty == true
-                                        ? otherParticipant!.name[0].toUpperCase()
-                                        : '?',
-                                    style: TextStyle(
-                                      color: AppColors.pureWhite,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          title: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        return Slidable(
+                          key: ValueKey(room.id),
+                          // ── 1. 左から右にスライド（LINE風：ピン留め & 非通知） ──
+                          startActionPane: ActionPane(
+                            motion: const DrawerMotion(),
+                            extentRatio: 0.48,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  otherParticipant?.name ?? 'Unknown',
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                              SlidableAction(
+                                onPressed: (_) => _togglePin(room, currentUid),
+                                backgroundColor: AppColors.accentGold,
+                                foregroundColor: Colors.black,
+                                icon: isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+                                label: isPinned ? l10n.directChatUnpin : l10n.directChatPin,
                               ),
-                              if (lastMsg != null)
-                                Text(
-                                  _formatTimestamp(lastMsg.createdAt, context),
-                                  style: TextStyle(
-                                    color: unreadCount > 0 ? AppColors.accentGold : AppColors.textMuted,
-                                    fontSize: 11,
-                                    fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                ),
+                              SlidableAction(
+                                onPressed: (_) => _toggleMute(room, currentUid),
+                                backgroundColor: AppColors.grey30,
+                                foregroundColor: AppColors.pureWhite,
+                                icon: isMuted ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
+                                label: isMuted ? l10n.directChatUnmute : l10n.directChatMute,
+                              ),
                             ],
                           ),
-                          subtitle: Row(
+                          // ── 2. 右から左にスライド（削除） ──
+                          endActionPane: ActionPane(
+                            motion: const DrawerMotion(),
+                            extentRatio: 0.25,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  lastMsg?.text ?? '',
-                                  style: TextStyle(
-                                    color: unreadCount > 0 ? AppColors.textPrimary : AppColors.textSecondary,
-                                    fontSize: 13,
-                                    fontWeight: unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                              SlidableAction(
+                                onPressed: (actionCtx) => _confirmDeleteChat(context, room, currentUid),
+                                backgroundColor: AppColors.error,
+                                foregroundColor: AppColors.pureWhite,
+                                icon: Icons.delete_outline_rounded,
+                                label: l10n.directChatDelete,
                               ),
-                              if (unreadCount > 0)
-                                Container(
-                                  margin: const EdgeInsets.only(left: 8),
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.accentGold,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '$unreadCount',
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
                             ],
                           ),
-                          onTap: () {
-                            if (otherParticipant != null) {
-                              _openChat(
-                                chatId: room.id,
-                                otherUid: otherParticipant.uid,
-                                otherName: otherParticipant.name,
-                                otherPhotoUrl: otherParticipant.photoUrl,
-                              );
-                            }
-                          },
+                          child: Container(
+                            color: isPinned
+                                ? (AppColors.isDark
+                                    ? AppColors.accentGold.withValues(alpha: 0.05)
+                                    : AppColors.accentGold.withValues(alpha: 0.08))
+                                : Colors.transparent,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                              leading: CircleAvatar(
+                                radius: 26,
+                                backgroundColor: AppColors.grey20,
+                                backgroundImage: otherParticipant?.photoUrl != null
+                                    ? CachedNetworkImageProvider(otherParticipant!.photoUrl!)
+                                    : null,
+                                child: otherParticipant?.photoUrl == null
+                                    ? Text(
+                                        otherParticipant?.name.isNotEmpty == true
+                                            ? otherParticipant!.name[0].toUpperCase()
+                                            : '?',
+                                        style: TextStyle(
+                                          color: AppColors.pureWhite,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              title: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            otherParticipant?.name ?? 'Unknown',
+                                            style: TextStyle(
+                                              color: AppColors.textPrimary,
+                                              fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.w600,
+                                              fontSize: 15,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (isPinned) ...[
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.push_pin_rounded,
+                                            size: 13,
+                                            color: AppColors.accentGold,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  if (isMuted) ...[
+                                    Icon(
+                                      Icons.notifications_off_rounded,
+                                      size: 13,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  if (lastMsg != null)
+                                    Text(
+                                      _formatTimestamp(lastMsg.createdAt, context),
+                                      style: TextStyle(
+                                        color: unreadCount > 0 ? AppColors.accentGold : AppColors.textMuted,
+                                        fontSize: 11,
+                                        fontWeight: unreadCount > 0 ? FontWeight.bold : FontWeight.normal,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              subtitle: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      lastMsg?.text ?? '',
+                                      style: TextStyle(
+                                        color: unreadCount > 0 ? AppColors.textPrimary : AppColors.textSecondary,
+                                        fontSize: 13,
+                                        fontWeight: unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (unreadCount > 0)
+                                    Container(
+                                      margin: const EdgeInsets.only(left: 8),
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.accentGold,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '$unreadCount',
+                                        style: const TextStyle(
+                                          color: Colors.black,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              onTap: () {
+                                if (otherParticipant != null) {
+                                  _openChat(
+                                    chatId: room.id,
+                                    otherUid: otherParticipant.uid,
+                                    otherName: otherParticipant.name,
+                                    otherPhotoUrl: otherParticipant.photoUrl,
+                                  );
+                                }
+                              },
+                              // ── LINE風の長押し覗き見プレビュー（方式B：固定カード＆クイック応援） ──
+                              onLongPress: () {
+                                if (otherParticipant != null) {
+                                  DirectChatPeekDialog.show(
+                                    context: context,
+                                    room: room,
+                                    otherParticipant: otherParticipant,
+                                    onOpenChat: () {
+                                      _openChat(
+                                        chatId: room.id,
+                                        otherUid: otherParticipant.uid,
+                                        otherName: otherParticipant.name,
+                                        otherPhotoUrl: otherParticipant.photoUrl,
+                                      );
+                                    },
+                                  );
+                                }
+                              },
+                            ),
+                          ),
                         );
                       },
                     ),

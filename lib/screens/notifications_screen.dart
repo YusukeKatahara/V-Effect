@@ -7,10 +7,12 @@ import '../models/app_user.dart';
 import '../models/app_notification.dart';
 import '../services/notification_service.dart';
 import '../services/friend_service.dart';
+import '../services/push_notification_service.dart';
 import '../utils/date_helper.dart';
 import '../widgets/swipe_back_gate.dart';
 import '../widgets/shimmer_container.dart';
 import '../widgets/streak_celebration_dialog.dart';
+import '../widgets/v_phoenix_rebirth_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/service_providers.dart';
 import '../providers/dev_blog_provider.dart';
@@ -168,10 +170,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           : notif.emoji!;
       badge = _buildBadge(displayContent);
     } else if (notif.type == NotificationType.reactionReceived) {
+      final isVBurst = notif.emoji == null && notif.reactionCount >= 200;
       final displayContent = notif.reactionCount > 0
           ? '🔥 ${notif.reactionCount}'
           : '🔥';
-      badge = _buildBadge(displayContent);
+      badge = _buildBadge(displayContent, isGold: isVBurst);
     } else if (notif.type == NotificationType.friendRequestReceived) {
       badge = _buildBadge('👤+');
     } else if (notif.type == NotificationType.friendTaskCompleted) {
@@ -202,25 +205,29 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  Widget _buildBadge(String content) {
+  Widget _buildBadge(String content, {bool isGold = false}) {
     return Container(
       padding: const EdgeInsets.all(1.5),
       decoration: BoxDecoration(
         color: AppColors.black,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.black, width: 1),
+        border: Border.all(
+          color: isGold ? AppColors.accentGold.withValues(alpha: 0.8) : AppColors.black,
+          width: 1,
+        ),
       ),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         decoration: BoxDecoration(
-          color: AppColors.grey10,
+          color: isGold ? AppColors.accentGold.withValues(alpha: 0.2) : AppColors.grey10,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
           content,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.bold,
+            color: isGold ? AppColors.accentGold : null,
           ),
         ),
       ),
@@ -241,6 +248,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Future<void> _deleteNotification(String id) async {
     try {
       await _notificationService.deleteNotification(id);
+      PushNotificationService.instance.syncBadgeCount();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -289,6 +297,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
     try {
       await _notificationService.deleteAllNotifications();
+      PushNotificationService.instance.syncBadgeCount();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -368,6 +377,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     } catch (e) {
       debugPrint('Season Task Details Process Error: $e');
     }
+  }
+
+  /// 自分宛ての救済復活通知タップ時に、復元されたストリーク日数で不死鳥（REIGNITE）ダイアログを表示する
+  Future<void> _handleSelfRescueRevivedTap(AppNotification notif) async {
+    int streakDays = 1;
+    try {
+      final user = await _friendService.getUserByUid(notif.toUid);
+      if (user != null && user.streak > 0) {
+        streakDays = user.streak;
+      }
+    } catch (e) {
+      debugPrint('Failed to load user streak for rebirth dialog: $e');
+    }
+    if (!mounted) return;
+    VPhoenixRebirthDialog.show(context, streakDays: streakDays);
   }
 
   /// DM通知タップ時に該当チャット画面へ遷移し、通知を既読（消去）する
@@ -588,12 +612,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 }
 
                 // データ受信時に一度だけ既読処理を行う（初期の未読状態をキャッシュ）
+                // ※DM通知は該当チャットを開いて既読にするまで未読のまま維持する
                 if (!_hasMarkedRead && notifications.isNotEmpty) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!_hasMarkedRead) {
                       _hasMarkedRead = true;
                       for (final n in notifications) {
-                        if (!n.isRead) _initialUnreadIds.add(n.id);
+                        if (!n.isRead && n.type != NotificationType.directMessage) {
+                          _initialUnreadIds.add(n.id);
+                        }
                       }
                       _notificationService.markAllAsRead().catchError((_) {});
                       if (mounted) setState(() {});
@@ -663,6 +690,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           onTap: () {
                             if (notif.type == NotificationType.directMessage) {
                               _handleDirectMessageTap(notif);
+                            } else if (notif.type == NotificationType.rescueRevived &&
+                                (notif.fromUid == null ||
+                                    notif.fromUid == notif.toUid ||
+                                    notif.fromUid == 'system')) {
+                              _handleSelfRescueRevivedTap(notif);
                             } else if (notif.type == NotificationType.streakCelebration ||
                                 notif.fromUid == 'system') {
                               StreakCelebrationDialog.show(context, notif);

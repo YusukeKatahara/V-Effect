@@ -1214,7 +1214,24 @@
   "statusNoteQuickPreset1": "今から集中モード🔥",
   "statusNoteQuickPreset2": "今日のタスク完了✨",
   "statusNoteQuickPreset3": "一緒に頑張ろう💪",
-  "statusNoteQuickPreset4": "朝活スタート☀️"
+  "statusNoteQuickPreset4": "朝活スタート☀️",
+  "directChatPeekTitle": "プレビュー中（既読はつきません）",
+  "directChatPeekOpenChat": "チャットを開く",
+  "directChatPeekMarkAsRead": "既読にする",
+  "directChatPeekViewProfile": "プロフィールを見る",
+  "directChatPeekQuickCheer": "⚡ クイック応援",
+  "directChatPeekCheerSent": "応援メッセージを送りました！🔥",
+  "directChatPin": "ピン留め",
+  "directChatUnpin": "ピン解除",
+  "directChatMute": "非通知",
+  "directChatUnmute": "通知ON",
+  "directChatDeleteConfirmTitle": "トークを削除しますか？",
+  "directChatDeleteConfirmMessage": "このトーク履歴がお使いの端末から削除されます。相手側の履歴は削除されません。",
+  "directChatPinnedToast": "トークをピン留めしました",
+  "directChatUnpinnedToast": "ピン留めを解除しました",
+  "directChatMutedToast": "通知をオフにしました",
+  "directChatUnmutedToast": "通知をオンにしました",
+  "directChatDeletedToast": "トークを削除しました"
 }
 
 

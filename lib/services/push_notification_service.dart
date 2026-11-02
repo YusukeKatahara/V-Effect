@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_app_badger/flutter_app_badger.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -43,6 +44,10 @@ class PushNotificationService {
   FirebaseAuth get _auth => FirebaseAuth.instance;
   FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
+
+  /// ネイティブOS通知制御用チャネル（チャット既読時の特定通知消去等）
+  static const MethodChannel _notificationNativeChannel =
+      MethodChannel('com.veffect.app/notifications');
 
   @visibleForTesting
   void setLocalNotificationsPluginForTesting(FlutterLocalNotificationsPlugin plugin) {
@@ -118,8 +123,8 @@ class PushNotificationService {
       saveFcmToken(newToken);
     });
 
-    // 起動時にバッジをリセット
-    await resetBadge();
+    // 起動時にバッジを未読件数に正しく同期（未読DMなどの通知を消去せずに保持）
+    await syncBadgeCount();
 
     // 保護アラートのスケジュールを復元（既ログインユーザー向け）
     await restoreProtectionAlertSchedule();
@@ -130,7 +135,25 @@ class PushNotificationService {
     _initialized = true;
   }
 
-  /// 通知センターから全通知を消去する
+  /// 特定のチャット（chatId）に関するOS通知センターの通知をピンポイントで消去する
+  ///
+  /// チャット画面を開いて既読にした際に呼び出すことで、
+  /// iOS（UNUserNotificationCenter）およびAndroid（NotificationManager）から
+  /// 該当チャットの未読通知のみをトレイから消去します。
+  Future<void> clearChatNotifications(String chatId) async {
+    if (kIsWeb || chatId.isEmpty) return;
+    try {
+      await _notificationNativeChannel.invokeMethod('clearChatNotifications', {
+        'chatId': chatId,
+      });
+      debugPrint('OS通知センターからチャット通知を消去完了: chatId=$chatId');
+    } catch (e) {
+      debugPrint('チャット通知消去エラー（非致命的）: $e');
+    }
+  }
+
+  /// 通知センターから全通知・バッジを強制消去する（ログアウト時等に使用）
+  /// ※通常のフォアグラウンド復帰時は、未読DM通知を消さないために [syncBadgeCount] を使用すること
   Future<void> resetBadge() async {
     if (kIsWeb) return;
     try {

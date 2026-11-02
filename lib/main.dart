@@ -349,8 +349,9 @@ class _VEffectAppState extends ConsumerState<VEffectApp> with WidgetsBindingObse
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       AnalyticsService.instance.onAppResumed();
-      // フォアグラウンド復帰時にバッジをリセット
-      PushNotificationService().resetBadge();
+      // フォアグラウンド復帰時にバッジを未読件数に正しく同期
+      // （※一括リセットを呼ぶとiOS通知センターの未読DM通知まで消去されてしまうため、未読数に同期する）
+      PushNotificationService().syncBadgeCount();
       
       // フォアグラウンド復帰時に日付が変わっていないかチェック
       _onDateChanged();

@@ -2586,4 +2586,55 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get statusNoteQuickPreset4 => '朝活スタート☀️';
+
+  @override
+  String get directChatPeekTitle => 'プレビュー中（既読はつきません）';
+
+  @override
+  String get directChatPeekOpenChat => 'チャットを開く';
+
+  @override
+  String get directChatPeekMarkAsRead => '既読にする';
+
+  @override
+  String get directChatPeekViewProfile => 'プロフィールを見る';
+
+  @override
+  String get directChatPeekQuickCheer => '⚡ クイック応援';
+
+  @override
+  String get directChatPeekCheerSent => '応援メッセージを送りました！🔥';
+
+  @override
+  String get directChatPin => 'ピン留め';
+
+  @override
+  String get directChatUnpin => 'ピン解除';
+
+  @override
+  String get directChatMute => '非通知';
+
+  @override
+  String get directChatUnmute => '通知ON';
+
+  @override
+  String get directChatDeleteConfirmTitle => 'トークを削除しますか？';
+
+  @override
+  String get directChatDeleteConfirmMessage => 'このトーク履歴がお使いの端末から削除されます。相手側の履歴は削除されません。';
+
+  @override
+  String get directChatPinnedToast => 'トークをピン留めしました';
+
+  @override
+  String get directChatUnpinnedToast => 'ピン留めを解除しました';
+
+  @override
+  String get directChatMutedToast => '通知をオフにしました';
+
+  @override
+  String get directChatUnmutedToast => '通知をオンにしました';
+
+  @override
+  String get directChatDeletedToast => 'トークを削除しました';
 }
