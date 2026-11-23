@@ -331,6 +331,8 @@
 - [ ] **Google Search Console:** `sitemap.xml` の初回送信（`docs/blog_seo_plan.md` §8。ユーザー側の手動作業）。
 - [ ] **セキュリティ残課題:** 2026-05-28の包括レビューで発見された未修正の指摘が残っている。関連箇所（認証・ルール・Storage）を触る際は必ず確認する。
 - [ ] **Google Play 未公開:** Android版のストア公開は未着手。
+- [ ] **Crashlytics（iOS）:** 未解決 issue は0件だが、dSYM 未処理のため issue 化されていないクラッシュが18件ある（2026-11-22 コンソール確認）。dSYM アップロード（手動回収）が前提。
+- [ ] **Crashlytics（Android）上位3件（2026-11-22 棚卸し、過去90日・計81件/影響4人）:** ① `_CameraScreenState.dispose` の「Cannot use ref after disposed」（lib/screens/camera_screen.dart:105、47件、v1.10.0–3.0.0）② TypeToken の IllegalStateException「TypeToken must be created with a type argument」（23件、v1.2.2–3.0.0）③ カメラプレビュー releaseSurfaceProvider の IllegalStateException（6件、影響2人）。
 
 > ⚠️ この節は「今も有効なタスク」だけを残す運用とする。完了・陳腐化したタスクは削除すること（2026-03時点の古いタスクが2026-07まで残置され、AIが古い文脈を持ち込む原因になっていた）。
 
