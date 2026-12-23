@@ -1231,7 +1231,205 @@
   "directChatUnpinnedToast": "ピン留めを解除しました",
   "directChatMutedToast": "通知をオフにしました",
   "directChatUnmutedToast": "通知をオンにしました",
-  "directChatDeletedToast": "トークを削除しました"
+  "directChatDeletedToast": "トークを削除しました",
+  "settingsWearableInstant": "ウェアラブル・一発投稿",
+  "wearableSettingsTitle": "ウェアラブル・一発投稿",
+  "wearableSettingsHeroTitle": "ゼロ摩擦でヒーロータスクを投稿",
+  "wearableSettingsHeroDesc": "Metaグラスで撮った写真を自動検知したり、Siri・Apple Watch・アクションボタンから一発で投稿できます。",
+  "wearableSettingsMetaDetectTitle": "Metaグラス写真の自動検知",
+  "wearableSettingsMetaDetectDesc": "アプリを開いた際、今日Metaグラスで撮った未投稿写真を自動で提案します。",
+  "wearableSettingsSmartAutoTitle": "スマート自動投稿（AI安全ガード）",
+  "wearableSettingsSmartAutoDesc": "SiriやWatchからの実行時、AIの確信度が85%以上かつ安全な写真のみ即投稿し、迷う写真は確認に回します。",
+  "wearableSettingsAutoCaptionTitle": "AIの一言キャプションを自動追加",
+  "wearableSettingsAutoCaptionDesc": "一発投稿時にAIが写真に合う短い一言を自動で添えます。",
+  "wearableSettingsPermissionTitle": "写真ライブラリのアクセス権限",
+  "wearableSettingsPermissionGranted": "許可済み（検知可能）",
+  "wearableSettingsPermissionLimited": "一部の写真のみ許可",
+  "wearableSettingsPermissionDenied": "未許可（タップして許可）",
+  "wearableSettingsCheckNow": "今すぐMetaグラス写真をスキャン",
+  "wearableSettingsScanNotFound": "今日Metaグラスで撮影された未投稿写真は見つかりませんでした",
+  "wearableSettingsScanFound": "Metaグラスの写真を発見しました！ホーム画面から一発投稿できます。",
+  "wearableSettingsGuideSection": "Siri・Apple Watch・アクションボタン設定",
+  "wearableSettingsSiriPhraseTitle": "音声で一発投稿（Siri / AirPods / Watch）",
+  "wearableSettingsSiriPhraseDesc": "「Hey Siri、V EFFECTでヒーロータスクを投稿」と話しかけるだけで、スマホを開かずに一発投稿できます。",
+  "wearableSettingsActionButtonTitle": "iPhone アクションボタン / Apple Watch",
+  "wearableSettingsActionButtonDesc": "iOSの「ショートカット」アプリから「ヒーロータスクを一発投稿」を選び、アクションボタンやWatch文字盤に設定できます。",
+  "wearableSettingsSafetyNote": "※ 一発投稿後も30秒間はフレンド通知が保留され、通知の「取り消す」からいつでもキャンセルできます。",
+  "smartGlassBannerTitle": "Metaグラスの写真を発見",
+  "smartGlassBannerPrivacyWarn": "確認推奨：{reason}",
+  "@smartGlassBannerPrivacyWarn": {
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "smartGlassBannerPostNow": "一発投稿",
+  "smartGlassBannerEdit": "編集",
+  "smartGlassBannerChangeTask": "タスクを変更",
+  "smartGlassBannerPostedToast": "🔥「{taskName}」を一発投稿しました！",
+  "@smartGlassBannerPostedToast": {
+    "placeholders": {
+      "taskName": { "type": "String" }
+    }
+  },
+  "smartGlassBannerUndo": "取り消す",
+  "smartGlassBannerUndoneToast": "投稿を取り消しました",
+  "vRewindHomeBannerTitle": "{year}年の軌跡が届いています！",
+  "@vRewindHomeBannerTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindProfileBannerTitle": "{year}年の振り返りを見る",
+  "@vRewindProfileBannerTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindPreparing": "V-REWIND {year} を紡いでいます...",
+  "@vRewindPreparing": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindLoadError": "振り返りの読み込み中に問題が発生しました。\n通信環境をご確認のうえ、もう一度お試しください。",
+  "vRewindRetry": "もう一度読み込む",
+  "vRewindClose": "閉じる",
+  "vRewindZeroTitle": "{year}年、最初の1枚を残そう",
+  "@vRewindZeroTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindZeroDesc": "{year}年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの V-REWIND {year} が開放されます。",
+  "@vRewindZeroDesc": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindZeroCta": "最初の1枚を投稿する",
+  "vRewindOpeningTitle": "あなたが燃やした、\n勝利の軌跡。",
+  "vRewindOpeningPrologueTitle": "覚醒の序章。\nすべては、この一歩から。",
+  "vRewindOpeningStartedOn": "あなたの挑戦は {date} から始まった",
+  "@vRewindOpeningStartedOn": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "vRewindTapToContinue": "TAP TO CONTINUE",
+  "vRewindVolumeHeadline": "{year}年、積み上げた勝利の総量",
+  "@vRewindVolumeHeadline": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindStatVictories": "TOTAL VICTORIES（総達成数）",
+  "vRewindStatActiveDays": "戦った日数",
+  "vRewindStatMaxStreak": "年間最長ストリーク",
+  "vRewindUnitDays": "日",
+  "vRewindSecretNote": "うち {count} 回は、誰にも見せない静かな約束。",
+  "@vRewindSecretNote": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindRhythmHeadline": "あなたが最も輝いた季節とリズム",
+  "vRewindPeakMonthLabel": "最も燃え上がった月",
+  "vRewindGoldenTimeLabel": "黄金タイム",
+  "vRewindActiveWeekdayLabel": "覚醒曜日",
+  "vRewindTopTaskHeadline": "今年、あなたを創った相棒タスク",
+  "vRewindTaskCountLabel": "{count}回達成",
+  "@vRewindTaskCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindEvolutionHeadline": "あの日の最初の一歩と、いま",
+  "vRewindEvolutionSubtitle": "小さな積み重ねが、確かな変化の証明になった。",
+  "vRewindLegendHeadline": "今年いちばん燃え上がった1枚",
+  "vRewindBondsHeadline": "一人じゃなかった。支え合った炎。",
+  "vRewindVFireReceivedLabel": "受け取ったVFIRE",
+  "vRewindVFireSentLabel": "仲間に灯したVFIRE",
+  "vRewindPhoenixRevivedText": "仲間との150 VFIREで、{count}回の不死鳥復活を成し遂げた！",
+  "@vRewindPhoenixRevivedText": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindPhoenixHelpedText": "あなたの熱いVFIREが、{count}回も仲間のストリークを救った！",
+  "@vRewindPhoenixHelpedText": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindSupporterDesc": "合計 {count} 回のVFIREで支えてくれた最高の応援者",
+  "@vRewindSupporterDesc": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindCheereeDesc": "あなたが合計 {count} 回のVFIREを届けた仲間",
+  "@vRewindCheereeDesc": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindThanksSent": "今年のありがとう送信済み 💌",
+  "vRewindSendThanks": "{year}年のありがとうを送る 💌",
+  "@vRewindSendThanks": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindThanksSentToast": "{name}さんへ今年の感謝を届けました！🔥",
+  "@vRewindThanksSentToast": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "vRewindOpenShareStudio": "シェアカードを作る",
+  "vRewindReplay": "もう一度見る",
+  "vRewindTimeMorning": "朝 (5:00〜12:00)",
+  "vRewindTimeAfternoon": "昼 (12:00〜18:00)",
+  "vRewindTimeEvening": "夜 (18:00〜24:00)",
+  "vRewindTimeLateNight": "深夜 (0:00〜5:00)",
+  "vRewindTriviaEarliest": "今年いちばん早起きな勝利：{date} {time}",
+  "@vRewindTriviaEarliest": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "vRewindTriviaTopRunner": "フレンド内で最初に達成したトップランナー獲得：{count}回",
+  "@vRewindTriviaTopRunner": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindTriviaWearable": "ウェアラブル・ショートカットからの瞬間記録：{count}回",
+  "@vRewindTriviaWearable": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindTriviaGlobal": "世界のタイムラインへ挑戦を発信した回数：{count}回",
+  "@vRewindTriviaGlobal": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindShareStudioTitle": "V-REWIND シェアスタジオ",
+  "vRewindCardSummary": "総合カード",
+  "vRewindCardVWall": "V-WALL",
+  "vRewindCardBeforeAfter": "成長比較",
+  "vRewindSavedToGallery": "画像を写真ライブラリに保存しました！✨",
+  "vRewindSharePostText": "V EFFECTのV-REWIND {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #VRewind{year}",
+  "@vRewindSharePostText": {
+    "placeholders": {
+      "year": { "type": "int" },
+      "count": { "type": "int" },
+      "archetype": { "type": "String" }
+    }
+  }
 }
 
 

@@ -147,6 +147,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             ListTile(
               title: Text(
+                AppLocalizations.of(context)!.settingsWearableInstant,
+                style: TextStyle(color: AppColors.textPrimary),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppColors.textMuted,
+              ),
+              onTap: () => Navigator.pushNamed(context, AppRoutes.wearableSettings),
+            ),
+            ListTile(
+              title: Text(
                 AppLocalizations.of(context)!.settingsPasswordSecurity,
                 style: TextStyle(color: AppColors.textPrimary),
               ),

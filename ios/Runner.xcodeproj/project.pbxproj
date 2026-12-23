@@ -27,6 +27,9 @@
 		A1B2C3D4E5F6010101010106 /* CustomNativeAdView.xib in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6010101010105 /* CustomNativeAdView.xib */; };
 		A1B2C3D4E5F6010101010108 /* VEffectCameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6010101010107 /* VEffectCameraControl.swift */; };
 		A1B2C3D4E5F6010101010111 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6010101010110 /* SceneDelegate.swift */; };
+		A1B2C3D4E5F6010101010113 /* WearablePhotoDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6010101010112 /* WearablePhotoDetector.swift */; };
+		A1B2C3D4E5F6010101010115 /* VEffectInstantPostIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6010101010114 /* VEffectInstantPostIntent.swift */; };
+		A1B2C3D4E5F6010101010117 /* VEffectFirebaseBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6010101010116 /* VEffectFirebaseBridge.m */; };
 		AAFEAE8352AC81477F7FFEBF /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 51030A159D38070F2204A9BF /* Pods_RunnerTests.framework */; };
 /* End PBXBuildFile section */
 
@@ -112,6 +115,10 @@
 		A1B2C3D4E5F6010101010105 /* CustomNativeAdView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = CustomNativeAdView.xib; sourceTree = "<group>"; };
 		A1B2C3D4E5F6010101010107 /* VEffectCameraControl.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VEffectWidget/VEffectCameraControl.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6010101010110 /* SceneDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6010101010112 /* WearablePhotoDetector.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WearablePhotoDetector.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6010101010114 /* VEffectInstantPostIntent.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VEffectInstantPostIntent.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6010101010116 /* VEffectFirebaseBridge.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = VEffectFirebaseBridge.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6010101010118 /* VEffectFirebaseBridge.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = VEffectFirebaseBridge.h; sourceTree = "<group>"; };
 		A3F316673B6A9C59D704DFA5 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		A69C8B622957F18564EFB9B3 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		D8FDF683B35046CED749CB31 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
@@ -274,6 +281,10 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				A1B2C3D4E5F6010101010110 /* SceneDelegate.swift */,
+				A1B2C3D4E5F6010101010112 /* WearablePhotoDetector.swift */,
+				A1B2C3D4E5F6010101010114 /* VEffectInstantPostIntent.swift */,
+				A1B2C3D4E5F6010101010118 /* VEffectFirebaseBridge.h */,
+				A1B2C3D4E5F6010101010116 /* VEffectFirebaseBridge.m */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				352EF5A92F6E59A900B80A2A /* GoogleService-Info.plist */,
 				35E000012F6E59A900B80A2A /* dm_notification.wav */,
@@ -643,6 +654,9 @@
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				A1B2C3D4E5F6010101010111 /* SceneDelegate.swift in Sources */,
+				A1B2C3D4E5F6010101010113 /* WearablePhotoDetector.swift in Sources */,
+				A1B2C3D4E5F6010101010115 /* VEffectInstantPostIntent.swift in Sources */,
+				A1B2C3D4E5F6010101010117 /* VEffectFirebaseBridge.m in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				A1B2C3D4E5F6010101010102 /* MyNativeAdFactory.swift in Sources */,
 				A1B2C3D4E5F6010101010104 /* CustomNativeAdView.swift in Sources */,

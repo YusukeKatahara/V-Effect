@@ -62,7 +62,8 @@ import 'app_localizations_ja.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -70,7 +71,8 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations);
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -82,17 +84,18 @@ abstract class AppLocalizations {
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
-  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('ja')
+    Locale('ja'),
   ];
 
   /// No description provided for @settingsTitle.
@@ -5062,9 +5065,520 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'トークを削除しました'**
   String get directChatDeletedToast;
+
+  /// No description provided for @settingsWearableInstant.
+  ///
+  /// In ja, this message translates to:
+  /// **'ウェアラブル・一発投稿'**
+  String get settingsWearableInstant;
+
+  /// No description provided for @wearableSettingsTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ウェアラブル・一発投稿'**
+  String get wearableSettingsTitle;
+
+  /// No description provided for @wearableSettingsHeroTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'ゼロ摩擦でヒーロータスクを投稿'**
+  String get wearableSettingsHeroTitle;
+
+  /// No description provided for @wearableSettingsHeroDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'Metaグラスで撮った写真を自動検知したり、Siri・Apple Watch・アクションボタンから一発で投稿できます。'**
+  String get wearableSettingsHeroDesc;
+
+  /// No description provided for @wearableSettingsMetaDetectTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'Metaグラス写真の自動検知'**
+  String get wearableSettingsMetaDetectTitle;
+
+  /// No description provided for @wearableSettingsMetaDetectDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'アプリを開いた際、今日Metaグラスで撮った未投稿写真を自動で提案します。'**
+  String get wearableSettingsMetaDetectDesc;
+
+  /// No description provided for @wearableSettingsSmartAutoTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'スマート自動投稿（AI安全ガード）'**
+  String get wearableSettingsSmartAutoTitle;
+
+  /// No description provided for @wearableSettingsSmartAutoDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'SiriやWatchからの実行時、AIの確信度が85%以上かつ安全な写真のみ即投稿し、迷う写真は確認に回します。'**
+  String get wearableSettingsSmartAutoDesc;
+
+  /// No description provided for @wearableSettingsAutoCaptionTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'AIの一言キャプションを自動追加'**
+  String get wearableSettingsAutoCaptionTitle;
+
+  /// No description provided for @wearableSettingsAutoCaptionDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'一発投稿時にAIが写真に合う短い一言を自動で添えます。'**
+  String get wearableSettingsAutoCaptionDesc;
+
+  /// No description provided for @wearableSettingsPermissionTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'写真ライブラリのアクセス権限'**
+  String get wearableSettingsPermissionTitle;
+
+  /// No description provided for @wearableSettingsPermissionGranted.
+  ///
+  /// In ja, this message translates to:
+  /// **'許可済み（検知可能）'**
+  String get wearableSettingsPermissionGranted;
+
+  /// No description provided for @wearableSettingsPermissionLimited.
+  ///
+  /// In ja, this message translates to:
+  /// **'一部の写真のみ許可'**
+  String get wearableSettingsPermissionLimited;
+
+  /// No description provided for @wearableSettingsPermissionDenied.
+  ///
+  /// In ja, this message translates to:
+  /// **'未許可（タップして許可）'**
+  String get wearableSettingsPermissionDenied;
+
+  /// No description provided for @wearableSettingsCheckNow.
+  ///
+  /// In ja, this message translates to:
+  /// **'今すぐMetaグラス写真をスキャン'**
+  String get wearableSettingsCheckNow;
+
+  /// No description provided for @wearableSettingsScanNotFound.
+  ///
+  /// In ja, this message translates to:
+  /// **'今日Metaグラスで撮影された未投稿写真は見つかりませんでした'**
+  String get wearableSettingsScanNotFound;
+
+  /// No description provided for @wearableSettingsScanFound.
+  ///
+  /// In ja, this message translates to:
+  /// **'Metaグラスの写真を発見しました！ホーム画面から一発投稿できます。'**
+  String get wearableSettingsScanFound;
+
+  /// No description provided for @wearableSettingsGuideSection.
+  ///
+  /// In ja, this message translates to:
+  /// **'Siri・Apple Watch・アクションボタン設定'**
+  String get wearableSettingsGuideSection;
+
+  /// No description provided for @wearableSettingsSiriPhraseTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'音声で一発投稿（Siri / AirPods / Watch）'**
+  String get wearableSettingsSiriPhraseTitle;
+
+  /// No description provided for @wearableSettingsSiriPhraseDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'「Hey Siri、V EFFECTでヒーロータスクを投稿」と話しかけるだけで、スマホを開かずに一発投稿できます。'**
+  String get wearableSettingsSiriPhraseDesc;
+
+  /// No description provided for @wearableSettingsActionButtonTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'iPhone アクションボタン / Apple Watch'**
+  String get wearableSettingsActionButtonTitle;
+
+  /// No description provided for @wearableSettingsActionButtonDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'iOSの「ショートカット」アプリから「ヒーロータスクを一発投稿」を選び、アクションボタンやWatch文字盤に設定できます。'**
+  String get wearableSettingsActionButtonDesc;
+
+  /// No description provided for @wearableSettingsSafetyNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'※ 一発投稿後も30秒間はフレンド通知が保留され、通知の「取り消す」からいつでもキャンセルできます。'**
+  String get wearableSettingsSafetyNote;
+
+  /// No description provided for @smartGlassBannerTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'Metaグラスの写真を発見'**
+  String get smartGlassBannerTitle;
+
+  /// No description provided for @smartGlassBannerPrivacyWarn.
+  ///
+  /// In ja, this message translates to:
+  /// **'確認推奨：{reason}'**
+  String smartGlassBannerPrivacyWarn(String reason);
+
+  /// No description provided for @smartGlassBannerPostNow.
+  ///
+  /// In ja, this message translates to:
+  /// **'一発投稿'**
+  String get smartGlassBannerPostNow;
+
+  /// No description provided for @smartGlassBannerEdit.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集'**
+  String get smartGlassBannerEdit;
+
+  /// No description provided for @smartGlassBannerChangeTask.
+  ///
+  /// In ja, this message translates to:
+  /// **'タスクを変更'**
+  String get smartGlassBannerChangeTask;
+
+  /// No description provided for @smartGlassBannerPostedToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'🔥「{taskName}」を一発投稿しました！'**
+  String smartGlassBannerPostedToast(String taskName);
+
+  /// No description provided for @smartGlassBannerUndo.
+  ///
+  /// In ja, this message translates to:
+  /// **'取り消す'**
+  String get smartGlassBannerUndo;
+
+  /// No description provided for @smartGlassBannerUndoneToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'投稿を取り消しました'**
+  String get smartGlassBannerUndoneToast;
+
+  /// No description provided for @vRewindHomeBannerTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年の軌跡が届いています！'**
+  String vRewindHomeBannerTitle(int year);
+
+  /// No description provided for @vRewindProfileBannerTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年の振り返りを見る'**
+  String vRewindProfileBannerTitle(int year);
+
+  /// No description provided for @vRewindPreparing.
+  ///
+  /// In ja, this message translates to:
+  /// **'V-REWIND {year} を紡いでいます...'**
+  String vRewindPreparing(int year);
+
+  /// No description provided for @vRewindLoadError.
+  ///
+  /// In ja, this message translates to:
+  /// **'振り返りの読み込み中に問題が発生しました。\n通信環境をご確認のうえ、もう一度お試しください。'**
+  String get vRewindLoadError;
+
+  /// No description provided for @vRewindRetry.
+  ///
+  /// In ja, this message translates to:
+  /// **'もう一度読み込む'**
+  String get vRewindRetry;
+
+  /// No description provided for @vRewindClose.
+  ///
+  /// In ja, this message translates to:
+  /// **'閉じる'**
+  String get vRewindClose;
+
+  /// No description provided for @vRewindZeroTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年、最初の1枚を残そう'**
+  String vRewindZeroTitle(int year);
+
+  /// No description provided for @vRewindZeroDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの V-REWIND {year} が開放されます。'**
+  String vRewindZeroDesc(int year);
+
+  /// No description provided for @vRewindZeroCta.
+  ///
+  /// In ja, this message translates to:
+  /// **'最初の1枚を投稿する'**
+  String get vRewindZeroCta;
+
+  /// No description provided for @vRewindOpeningTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'あなたが燃やした、\n勝利の軌跡。'**
+  String get vRewindOpeningTitle;
+
+  /// No description provided for @vRewindOpeningPrologueTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'覚醒の序章。\nすべては、この一歩から。'**
+  String get vRewindOpeningPrologueTitle;
+
+  /// No description provided for @vRewindOpeningStartedOn.
+  ///
+  /// In ja, this message translates to:
+  /// **'あなたの挑戦は {date} から始まった'**
+  String vRewindOpeningStartedOn(String date);
+
+  /// No description provided for @vRewindTapToContinue.
+  ///
+  /// In ja, this message translates to:
+  /// **'TAP TO CONTINUE'**
+  String get vRewindTapToContinue;
+
+  /// No description provided for @vRewindVolumeHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年、積み上げた勝利の総量'**
+  String vRewindVolumeHeadline(int year);
+
+  /// No description provided for @vRewindStatVictories.
+  ///
+  /// In ja, this message translates to:
+  /// **'TOTAL VICTORIES（総達成数）'**
+  String get vRewindStatVictories;
+
+  /// No description provided for @vRewindStatActiveDays.
+  ///
+  /// In ja, this message translates to:
+  /// **'戦った日数'**
+  String get vRewindStatActiveDays;
+
+  /// No description provided for @vRewindStatMaxStreak.
+  ///
+  /// In ja, this message translates to:
+  /// **'年間最長ストリーク'**
+  String get vRewindStatMaxStreak;
+
+  /// No description provided for @vRewindUnitDays.
+  ///
+  /// In ja, this message translates to:
+  /// **'日'**
+  String get vRewindUnitDays;
+
+  /// No description provided for @vRewindSecretNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'うち {count} 回は、誰にも見せない静かな約束。'**
+  String vRewindSecretNote(int count);
+
+  /// No description provided for @vRewindRhythmHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'あなたが最も輝いた季節とリズム'**
+  String get vRewindRhythmHeadline;
+
+  /// No description provided for @vRewindPeakMonthLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'最も燃え上がった月'**
+  String get vRewindPeakMonthLabel;
+
+  /// No description provided for @vRewindGoldenTimeLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'黄金タイム'**
+  String get vRewindGoldenTimeLabel;
+
+  /// No description provided for @vRewindActiveWeekdayLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'覚醒曜日'**
+  String get vRewindActiveWeekdayLabel;
+
+  /// No description provided for @vRewindTopTaskHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年、あなたを創った相棒タスク'**
+  String get vRewindTopTaskHeadline;
+
+  /// No description provided for @vRewindTaskCountLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'{count}回達成'**
+  String vRewindTaskCountLabel(int count);
+
+  /// No description provided for @vRewindEvolutionHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'あの日の最初の一歩と、いま'**
+  String get vRewindEvolutionHeadline;
+
+  /// No description provided for @vRewindEvolutionSubtitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'小さな積み重ねが、確かな変化の証明になった。'**
+  String get vRewindEvolutionSubtitle;
+
+  /// No description provided for @vRewindLegendHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年いちばん燃え上がった1枚'**
+  String get vRewindLegendHeadline;
+
+  /// No description provided for @vRewindBondsHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'一人じゃなかった。支え合った炎。'**
+  String get vRewindBondsHeadline;
+
+  /// No description provided for @vRewindVFireReceivedLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'受け取ったVFIRE'**
+  String get vRewindVFireReceivedLabel;
+
+  /// No description provided for @vRewindVFireSentLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'仲間に灯したVFIRE'**
+  String get vRewindVFireSentLabel;
+
+  /// No description provided for @vRewindPhoenixRevivedText.
+  ///
+  /// In ja, this message translates to:
+  /// **'仲間との150 VFIREで、{count}回の不死鳥復活を成し遂げた！'**
+  String vRewindPhoenixRevivedText(int count);
+
+  /// No description provided for @vRewindPhoenixHelpedText.
+  ///
+  /// In ja, this message translates to:
+  /// **'あなたの熱いVFIREが、{count}回も仲間のストリークを救った！'**
+  String vRewindPhoenixHelpedText(int count);
+
+  /// No description provided for @vRewindSupporterDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'合計 {count} 回のVFIREで支えてくれた最高の応援者'**
+  String vRewindSupporterDesc(int count);
+
+  /// No description provided for @vRewindCheereeDesc.
+  ///
+  /// In ja, this message translates to:
+  /// **'あなたが合計 {count} 回のVFIREを届けた仲間'**
+  String vRewindCheereeDesc(int count);
+
+  /// No description provided for @vRewindThanksSent.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年のありがとう送信済み 💌'**
+  String get vRewindThanksSent;
+
+  /// No description provided for @vRewindSendThanks.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年のありがとうを送る 💌'**
+  String vRewindSendThanks(int year);
+
+  /// No description provided for @vRewindThanksSentToast.
+  ///
+  /// In ja, this message translates to:
+  /// **'{name}さんへ今年の感謝を届けました！🔥'**
+  String vRewindThanksSentToast(String name);
+
+  /// No description provided for @vRewindOpenShareStudio.
+  ///
+  /// In ja, this message translates to:
+  /// **'シェアカードを作る'**
+  String get vRewindOpenShareStudio;
+
+  /// No description provided for @vRewindReplay.
+  ///
+  /// In ja, this message translates to:
+  /// **'もう一度見る'**
+  String get vRewindReplay;
+
+  /// No description provided for @vRewindTimeMorning.
+  ///
+  /// In ja, this message translates to:
+  /// **'朝 (5:00〜12:00)'**
+  String get vRewindTimeMorning;
+
+  /// No description provided for @vRewindTimeAfternoon.
+  ///
+  /// In ja, this message translates to:
+  /// **'昼 (12:00〜18:00)'**
+  String get vRewindTimeAfternoon;
+
+  /// No description provided for @vRewindTimeEvening.
+  ///
+  /// In ja, this message translates to:
+  /// **'夜 (18:00〜24:00)'**
+  String get vRewindTimeEvening;
+
+  /// No description provided for @vRewindTimeLateNight.
+  ///
+  /// In ja, this message translates to:
+  /// **'深夜 (0:00〜5:00)'**
+  String get vRewindTimeLateNight;
+
+  /// No description provided for @vRewindTriviaEarliest.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年いちばん早起きな勝利：{date} {time}'**
+  String vRewindTriviaEarliest(String date, String time);
+
+  /// No description provided for @vRewindTriviaTopRunner.
+  ///
+  /// In ja, this message translates to:
+  /// **'フレンド内で最初に達成したトップランナー獲得：{count}回'**
+  String vRewindTriviaTopRunner(int count);
+
+  /// No description provided for @vRewindTriviaWearable.
+  ///
+  /// In ja, this message translates to:
+  /// **'ウェアラブル・ショートカットからの瞬間記録：{count}回'**
+  String vRewindTriviaWearable(int count);
+
+  /// No description provided for @vRewindTriviaGlobal.
+  ///
+  /// In ja, this message translates to:
+  /// **'世界のタイムラインへ挑戦を発信した回数：{count}回'**
+  String vRewindTriviaGlobal(int count);
+
+  /// No description provided for @vRewindShareStudioTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'V-REWIND シェアスタジオ'**
+  String get vRewindShareStudioTitle;
+
+  /// No description provided for @vRewindCardSummary.
+  ///
+  /// In ja, this message translates to:
+  /// **'総合カード'**
+  String get vRewindCardSummary;
+
+  /// No description provided for @vRewindCardVWall.
+  ///
+  /// In ja, this message translates to:
+  /// **'V-WALL'**
+  String get vRewindCardVWall;
+
+  /// No description provided for @vRewindCardBeforeAfter.
+  ///
+  /// In ja, this message translates to:
+  /// **'成長比較'**
+  String get vRewindCardBeforeAfter;
+
+  /// No description provided for @vRewindSavedToGallery.
+  ///
+  /// In ja, this message translates to:
+  /// **'画像を写真ライブラリに保存しました！✨'**
+  String get vRewindSavedToGallery;
+
+  /// No description provided for @vRewindSharePostText.
+  ///
+  /// In ja, this message translates to:
+  /// **'V EFFECTのV-REWIND {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #VRewind{year}'**
+  String vRewindSharePostText(int year, int count, String archetype);
 }
 
-class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -5073,25 +5587,26 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en', 'ja'].contains(locale.languageCode);
+  bool isSupported(Locale locale) =>
+      <String>['en', 'ja'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
 AppLocalizations lookupAppLocalizations(Locale locale) {
-
-
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
-    case 'en': return AppLocalizationsEn();
-    case 'ja': return AppLocalizationsJa();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'ja':
+      return AppLocalizationsJa();
   }
 
   throw FlutterError(
     'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
     'an issue with the localizations generation tool. Please file an issue '
     'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.'
+    'that was used.',
   );
 }

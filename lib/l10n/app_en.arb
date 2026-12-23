@@ -1231,6 +1231,204 @@
   "directChatUnpinnedToast": "Chat unpinned",
   "directChatMutedToast": "Notifications muted",
   "directChatUnmutedToast": "Notifications unmuted",
-  "directChatDeletedToast": "Chat deleted"
+  "directChatDeletedToast": "Chat deleted",
+  "settingsWearableInstant": "Wearables & Instant Post",
+  "wearableSettingsTitle": "Wearables & Instant Post",
+  "wearableSettingsHeroTitle": "Post Hero Tasks with Zero Friction",
+  "wearableSettingsHeroDesc": "Auto-detect photos shot on Meta Glasses or post instantly via Siri, Apple Watch, and the Action Button.",
+  "wearableSettingsMetaDetectTitle": "Auto-detect Meta Glasses Photos",
+  "wearableSettingsMetaDetectDesc": "Automatically suggest unposted photos taken today with Meta Glasses when opening the app.",
+  "wearableSettingsSmartAutoTitle": "Smart Auto-Post (AI Safety Guard)",
+  "wearableSettingsSmartAutoDesc": "When triggered via Siri or Watch, auto-post only if AI confidence is 85%+ and safe; otherwise ask to confirm.",
+  "wearableSettingsAutoCaptionTitle": "Auto-add AI Caption",
+  "wearableSettingsAutoCaptionDesc": "Automatically attach a short AI-generated caption when instant posting.",
+  "wearableSettingsPermissionTitle": "Photo Library Access",
+  "wearableSettingsPermissionGranted": "Allowed (Ready to detect)",
+  "wearableSettingsPermissionLimited": "Limited access",
+  "wearableSettingsPermissionDenied": "Not allowed (Tap to enable)",
+  "wearableSettingsCheckNow": "Scan for Meta Glasses Photos Now",
+  "wearableSettingsScanNotFound": "No unposted Meta Glasses photos from today were found",
+  "wearableSettingsScanFound": "Found a Meta Glasses photo! Ready for 1-tap posting on Home.",
+  "wearableSettingsGuideSection": "Siri, Apple Watch & Action Button",
+  "wearableSettingsSiriPhraseTitle": "Voice Instant Post (Siri / AirPods / Watch)",
+  "wearableSettingsSiriPhraseDesc": "Say \"Hey Siri, post hero task on V EFFECT\" to post hands-free without opening your phone.",
+  "wearableSettingsActionButtonTitle": "iPhone Action Button / Apple Watch",
+  "wearableSettingsActionButtonDesc": "Select \"Post Hero Task Instantly\" in Apple Shortcuts and assign it to the Action Button or Apple Watch face.",
+  "wearableSettingsSafetyNote": "* Friend notifications are held for 30 seconds after instant posting so you can undo anytime.",
+  "smartGlassBannerTitle": "Meta Glasses Photo Detected",
+  "smartGlassBannerPrivacyWarn": "Review advised: {reason}",
+  "@smartGlassBannerPrivacyWarn": {
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "smartGlassBannerPostNow": "Post Now",
+  "smartGlassBannerEdit": "Edit",
+  "smartGlassBannerChangeTask": "Change Task",
+  "smartGlassBannerPostedToast": "🔥 Instant posted \"{taskName}\"!",
+  "@smartGlassBannerPostedToast": {
+    "placeholders": {
+      "taskName": { "type": "String" }
+    }
+  },
+  "smartGlassBannerUndo": "Undo",
+  "smartGlassBannerUndoneToast": "Post undone",
+  "vRewindHomeBannerTitle": "Your {year} Chronicle is ready!",
+  "@vRewindHomeBannerTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindProfileBannerTitle": "Replay your {year} V-REWIND",
+  "@vRewindProfileBannerTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindPreparing": "Crafting your V-REWIND {year}...",
+  "@vRewindPreparing": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindLoadError": "We couldn't load your V-REWIND right now.\nPlease check your connection and try again.",
+  "vRewindRetry": "Try Again",
+  "vRewindClose": "Close",
+  "vRewindZeroTitle": "Capture your first {year} proof",
+  "@vRewindZeroTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindZeroDesc": "You haven't posted in {year} yet. Share just one proof photo today to unlock your V-REWIND {year}.",
+  "@vRewindZeroDesc": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindZeroCta": "Post Your First Victory",
+  "vRewindOpeningTitle": "The trail of victories\nyou ignited.",
+  "vRewindOpeningPrologueTitle": "The Prologue.\nEvery legend starts with Step One.",
+  "vRewindOpeningStartedOn": "Your journey ignited on {date}",
+  "@vRewindOpeningStartedOn": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "vRewindTapToContinue": "TAP TO CONTINUE",
+  "vRewindVolumeHeadline": "Your total victories in {year}",
+  "@vRewindVolumeHeadline": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindStatVictories": "TOTAL VICTORIES",
+  "vRewindStatActiveDays": "Active Days",
+  "vRewindStatMaxStreak": "Longest Streak",
+  "vRewindUnitDays": "days",
+  "vRewindSecretNote": "Including {count} quiet promises kept just for yourself.",
+  "@vRewindSecretNote": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindRhythmHeadline": "When your flame burned brightest",
+  "vRewindPeakMonthLabel": "Peak Month",
+  "vRewindGoldenTimeLabel": "Golden Hours",
+  "vRewindActiveWeekdayLabel": "Power Day",
+  "vRewindTopTaskHeadline": "The hero tasks that shaped you",
+  "vRewindTaskCountLabel": "{count} wins",
+  "@vRewindTaskCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindEvolutionHeadline": "Day One vs. Today",
+  "vRewindEvolutionSubtitle": "Small daily promises forged undeniable proof of growth.",
+  "vRewindLegendHeadline": "Your most ignited moment",
+  "vRewindBondsHeadline": "Never alone. Flames shared together.",
+  "vRewindVFireReceivedLabel": "VFIRE Received",
+  "vRewindVFireSentLabel": "VFIRE Sent",
+  "vRewindPhoenixRevivedText": "Rose from the ashes {count} time(s) with 150 VFIREs from friends!",
+  "@vRewindPhoenixRevivedText": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindPhoenixHelpedText": "Your fiery support helped revive a friend's streak {count} time(s)!",
+  "@vRewindPhoenixHelpedText": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindSupporterDesc": "Fueled you with {count} VFIREs this year",
+  "@vRewindSupporterDesc": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindCheereeDesc": "You cheered them on with {count} VFIREs",
+  "@vRewindCheereeDesc": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindThanksSent": "Year-end thank you sent 💌",
+  "vRewindSendThanks": "Send {year} thank you 💌",
+  "@vRewindSendThanks": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindThanksSentToast": "Sent your year-end gratitude to {name}! 🔥",
+  "@vRewindThanksSentToast": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "vRewindOpenShareStudio": "Create Share Card",
+  "vRewindReplay": "Replay",
+  "vRewindTimeMorning": "Morning (5AM–12PM)",
+  "vRewindTimeAfternoon": "Afternoon (12PM–6PM)",
+  "vRewindTimeEvening": "Evening (6PM–12AM)",
+  "vRewindTimeLateNight": "Late Night (12AM–5AM)",
+  "vRewindTriviaEarliest": "Earliest morning victory: {date} at {time}",
+  "@vRewindTriviaEarliest": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "vRewindTriviaTopRunner": "Finished #1 among friends {count} time(s)",
+  "@vRewindTriviaTopRunner": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindTriviaWearable": "Captured {count} instant proof(s) via Wearable / Shortcuts",
+  "@vRewindTriviaWearable": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindTriviaGlobal": "Shared {count} victories with the global timeline",
+  "@vRewindTriviaGlobal": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindShareStudioTitle": "V-REWIND Share Studio",
+  "vRewindCardSummary": "Summary",
+  "vRewindCardVWall": "V-WALL",
+  "vRewindCardBeforeAfter": "Evolution",
+  "vRewindSavedToGallery": "Saved card to Photos! ✨",
+  "vRewindSharePostText": "My V EFFECT V-REWIND {year}: {count} victories stacked, Archetype: {archetype} 🔥 #VEFFECT #VRewind{year}",
+  "@vRewindSharePostText": {
+    "placeholders": {
+      "year": { "type": "int" },
+      "count": { "type": "int" },
+      "archetype": { "type": "String" }
+    }
+  }
 }
 

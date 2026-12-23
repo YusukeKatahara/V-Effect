@@ -752,7 +752,17 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       style: TextStyle(color: AppColors.textPrimary),
       decoration: InputDecoration(
         labelText: 'Instagram ID',
-        prefixIcon: Icon(FontAwesomeIcons.instagram, color: AppColors.textMuted, size: 20),
+        // font_awesome_flutter 11系では FaIconData 型になったため FaIcon で描画し、
+        // prefixIcon 内で中央揃えになるよう Center で包む
+        prefixIcon: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: FaIcon(
+            FontAwesomeIcons.instagram,
+            color: AppColors.textMuted,
+            size: 20,
+          ),
+        ),
       ),
       validator: (v) {
         if (v != null && v.trim().isNotEmpty) {
@@ -772,7 +782,17 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       decoration: InputDecoration(
         labelText: AppLocalizations.of(context)!.editProfileWebsiteUrlLabel,
         hintText: 'example.com',
-        prefixIcon: Icon(FontAwesomeIcons.link, color: AppColors.textMuted, size: 18),
+        // font_awesome_flutter 11系では FaIconData 型になったため FaIcon で描画し、
+        // prefixIcon 内で中央揃えになるよう Center で包む
+        prefixIcon: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: FaIcon(
+            FontAwesomeIcons.link,
+            color: AppColors.textMuted,
+            size: 18,
+          ),
+        ),
       ),
       validator: (v) {
         if (v != null && v.trim().isNotEmpty) {

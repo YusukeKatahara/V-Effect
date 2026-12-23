@@ -362,6 +362,7 @@ class PostService {
     String? bgmArtist,
     String? bgmArtworkUrl,
     bool isPublic = false,
+    String? captureSource,
   }) async {
     final now = DateTime.now();
 
@@ -506,6 +507,7 @@ class PostService {
       isSecret: isSecretTask,
       isPublic: isPublic,
       isRescuePost: isRescueTriggeredOrActive,
+      captureSource: captureSource,
     );
 
     // 🚀 【爆速化 3】タスク更新とストリーク更新のクエリを1つのドキュメント更新にマージ

@@ -23,6 +23,7 @@ import 'services/sound_service.dart';
 import 'services/post_service.dart';
 import 'utils/date_helper.dart';
 import 'screens/weekly_review_screen.dart';
+import 'screens/v_rewind/v_rewind_screen.dart';
 import 'widgets/global_error_widget.dart';
 import 'widgets/splash_loading.dart';
 import 'widgets/web_profile_wrapper.dart';
@@ -218,6 +219,15 @@ class _AppInitializerState extends State<AppInitializer> {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const WeeklyReviewScreen()),
+          );
+        }
+      };
+      PushNotificationService.onYearlyReviewNotificationTap = (int year) {
+        final context = VEffectApp.navigatorKey.currentContext;
+        if (context != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => VRewindScreen(year: year)),
           );
         }
       };

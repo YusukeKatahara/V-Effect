@@ -8,6 +8,7 @@ import '../main.dart';
 import '../config/routes.dart';
 import 'friend_service.dart';
 import '../screens/main_shell.dart';
+import '../screens/camera_screen.dart';
 import '../widgets/entropic_conversion_overlay.dart';
 import '../widgets/post_success_dialog.dart';
 
@@ -129,6 +130,22 @@ class DeepLinkService {
       return;
     }
 
+    // カスタムスキーム（ウェアラブル一発投稿の確認プレビュー起動）
+    if (uriString.contains('veffect://instant-preview') ||
+        uriString.contains('veffect:instant-preview')) {
+      final imagePath = uri.queryParameters['imagePath'];
+      final taskName = uri.queryParameters['taskName'];
+      final caption = uri.queryParameters['caption'];
+      final source = uri.queryParameters['source'];
+      _navigateToCameraScreen(
+        taskName: taskName,
+        initialImagePath: imagePath,
+        initialCaption: caption,
+        captureSource: source,
+      );
+      return;
+    }
+
     // カスタムスキーム（ウィジェットからの遷移など）
     if (uriString.contains('veffect://task') || uriString.contains('veffect:task')) {
       _navigateToTaskScreen();
@@ -176,7 +193,13 @@ class DeepLinkService {
     }
   }
 
-  Future<void> _navigateToCameraScreen({String? taskId, String? taskName}) async {
+  Future<void> _navigateToCameraScreen({
+    String? taskId,
+    String? taskName,
+    String? initialImagePath,
+    String? initialCaption,
+    String? captureSource,
+  }) async {
     if (_isNavigatingToCamera) {
       debugPrint('DeepLinkService: Already navigating to camera, skipping concurrent request');
       return;
@@ -244,9 +267,17 @@ class DeepLinkService {
         // Navigator.pushNamed に <Map<String, dynamic>> を指定すると、MaterialApp の routes が
         // 生成する Route<dynamic> から Route<Map<String, dynamic>?> へのキャストで Dart の
         // 実行時型エラー (TypeError) が発生するため、型引数は指定せず受け取る
+        final Object? routeArgs = (initialImagePath != null && initialImagePath.isNotEmpty)
+            ? CameraScreenArgs(
+                heroTaskName: taskName,
+                initialImagePath: initialImagePath,
+                initialCaption: initialCaption,
+                captureSource: captureSource,
+              )
+            : taskName;
         final dynamic result = await navigatorState.pushNamed(
           AppRoutes.camera,
-          arguments: taskName,
+          arguments: routeArgs,
         );
 
         // ウィジェット・ディープリンク経由で投稿完了した場合は、ホーム画面上で投稿演出がカットされないよう確実に再生する

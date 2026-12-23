@@ -17,6 +17,7 @@ import google_mobile_ads
 
     if #available(iOS 10.0, *) {
       UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+      VEffectInstantNotificationHelper.registerCategories()
     }
 
     let channel = FlutterMethodChannel(
@@ -119,6 +120,53 @@ import google_mobile_ads
       }
     })
 
+    // ウェアラブル（Metaグラス EXIF検知・写真ライブラリ権限）用 MethodChannel
+    let wearableChannel = FlutterMethodChannel(
+      name: "com.veffect.app/wearable_capture",
+      binaryMessenger: flutterEngine.binaryMessenger
+    )
+    wearableChannel.setMethodCallHandler({ (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
+      switch call.method {
+      case "getPhotoPermissionStatus":
+        result(WearablePhotoDetector.shared.currentPermissionStatusString())
+
+      case "requestPhotoPermission":
+        WearablePhotoDetector.shared.requestPermission { status in
+          result(status)
+        }
+
+      case "detectLatestMetaGlassPhoto":
+        let args = call.arguments as? [String: Any] ?? [:]
+        let handledArray = args["handledAssetIds"] as? [String] ?? []
+        let requestPermission = args["requestPermission"] as? Bool ?? false
+        let onlyToday = args["onlyToday"] as? Bool ?? true
+
+        WearablePhotoDetector.shared.detectLatestMetaGlassPhoto(
+          handledAssetIds: Set(handledArray),
+          requestPermission: requestPermission,
+          onlyToday: onlyToday
+        ) { payload in
+          guard let payload = payload else {
+            result(nil)
+            return
+          }
+          result([
+            "assetId": payload.assetId,
+            "make": payload.make,
+            "model": payload.model,
+            "captureSource": payload.captureSource,
+            "createdAtMs": payload.createdAtMs,
+            "thumbnailBytes": FlutterStandardTypedData(bytes: payload.thumbnailBytes),
+            "aiPreviewBytes": FlutterStandardTypedData(bytes: payload.aiPreviewBytes),
+            "uploadImageBytes": FlutterStandardTypedData(bytes: payload.uploadImageBytes),
+          ])
+        }
+
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    })
+
     // カスタム広告ファクトリを "customNativeAd" というIDで登録
     let factory = MyNativeAdFactory()
     FLTGoogleMobileAdsPlugin.registerNativeAdFactory(
@@ -128,6 +176,47 @@ import google_mobile_ads
     )
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// 一発投稿の 30秒Undo アクションおよび確認プレビュー通知タップをネイティブ側で処理
+  @available(iOS 10.0, *)
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let userInfo = response.notification.request.content.userInfo
+    let categoryId = response.notification.request.content.categoryIdentifier
+
+    if response.actionIdentifier == VEffectInstantNotificationHelper.undoActionId,
+       let postId = userInfo["postId"] as? String, !postId.isEmpty {
+      VEffectInstantNotificationHelper.performUndoFromNotification(postId: postId) {
+        completionHandler()
+      }
+      return
+    }
+
+    if categoryId == VEffectInstantNotificationHelper.confirmCategoryId,
+       let imagePath = userInfo["imagePath"] as? String, !imagePath.isEmpty {
+      var components = URLComponents()
+      components.scheme = "veffect"
+      components.host = "instant-preview"
+      components.queryItems = [
+        URLQueryItem(name: "imagePath", value: imagePath),
+        URLQueryItem(name: "taskName", value: userInfo["taskName"] as? String ?? ""),
+        URLQueryItem(name: "caption", value: userInfo["caption"] as? String ?? ""),
+        URLQueryItem(name: "source", value: userInfo["source"] as? String ?? "meta_glasses"),
+      ]
+      if let url = components.url {
+        DispatchQueue.main.async {
+          UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
+      }
+      completionHandler()
+      return
+    }
+
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
   }
 
   override func application(

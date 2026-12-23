@@ -55,7 +55,15 @@ class WidgetService {
       await HomeWidget.saveWidgetData<bool>('isCompleted', isCompleted);
       await HomeWidget.saveWidgetData<int>('streakCount', streakCount);
       await HomeWidget.saveWidgetData<String>('historyDates', historyDates);
-      
+
+      // ウェアラブル連携・App Intents 向けに、ユーザーのタスクタイトル一覧も App Group に同期
+      final rawTasks = userData['tasks'] as List? ?? [];
+      final taskTitles = rawTasks
+          .map((item) => item is Map ? (item['title']?.toString() ?? '') : item.toString())
+          .where((title) => title.trim().isNotEmpty)
+          .toList();
+      await HomeWidget.saveWidgetData<String>('taskTitlesCsv', taskTitles.join('||'));
+
       await HomeWidget.updateWidget(
         iOSName: iOSWidgetName,
       );

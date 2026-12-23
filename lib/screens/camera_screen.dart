@@ -32,16 +32,42 @@ import '../widgets/v_badge_widget.dart';
 import '../screens/home/components/bgm_indicator.dart';
 import '../utils/date_helper.dart';
 
+/// CameraScreen へ複数の初期パラメータを渡すための引数クラス
+/// （既存の String? 単体引数との後方互換性を維持しつつ、一発投稿プレビュー編集に対応）
+class CameraScreenArgs {
+  final String? heroTaskName;
+  final String? initialImagePath;
+  final String? initialCaption;
+  final String? captureSource;
+
+  const CameraScreenArgs({
+    this.heroTaskName,
+    this.initialImagePath,
+    this.initialCaption,
+    this.captureSource,
+  });
+}
+
 /// Hero Task 撮影画面
 ///
 /// カメラ起動時にボトムシートを表示せず、即座にカメラプレビューを表示。
 /// 左下にアルバムボタン、中央にシャッターボタンを配置したカスタムカメラUI。
 /// [heroTaskName] が渡された場合、ヒーロータスク名は固定表示されます。
+/// [initialImagePath] が渡された場合、撮影をスキップしてプレビュー編集画面から開始します。
 /// 投稿成功時は `Navigator.pop(context, Map<String, dynamic>)` で結果を返します。
 class CameraScreen extends ConsumerStatefulWidget {
-  const CameraScreen({super.key, this.heroTaskName});
+  const CameraScreen({
+    super.key,
+    this.heroTaskName,
+    this.initialImagePath,
+    this.initialCaption,
+    this.captureSource,
+  });
 
   final String? heroTaskName;
+  final String? initialImagePath;
+  final String? initialCaption;
+  final String? captureSource;
 
   /// カメラ画面でデフォルト選択されるタスク名を算出するヘルパー
   static String computeEffectiveTaskName({
@@ -245,6 +271,14 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     final args = ModalRoute.of(context)?.settings.arguments;
     if (widget.heroTaskName != null) return widget.heroTaskName;
     if (args is String) return args;
+    if (args is CameraScreenArgs) return args.heroTaskName;
+    return null;
+  }
+
+  String? get _effectiveCaptureSource {
+    if (widget.captureSource != null) return widget.captureSource;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is CameraScreenArgs) return args.captureSource;
     return null;
   }
 
@@ -259,7 +293,16 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _initCamera();
+
+    // ウェアラブル一発投稿の「編集」等から初期画像が渡された場合は、カメラ起動を省略し即プレビュー表示
+    if (widget.initialImagePath != null && widget.initialImagePath!.isNotEmpty) {
+      _image = XFile(widget.initialImagePath!);
+      if (widget.initialCaption != null && widget.initialCaption!.isNotEmpty) {
+        _captionController.text = widget.initialCaption!;
+      }
+    } else {
+      _initCamera();
+    }
     _captionController.addListener(_onCaptionChanged);
     
     // ── 投稿（撮影）フロー開始ログ ──
@@ -753,6 +796,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         bgmArtist: _selectedMusic?.artist,
         bgmArtworkUrl: _selectedMusic?.artworkUrl,
         isPublic: _postToPublicTimeline,
+        captureSource: _effectiveCaptureSource,
       );
 
       // 拡大調整・圧縮済みの画像データを一時ファイルとしてローカル（Temporary Directory: 一時フォルダ）に書き出し、演出用に使用する

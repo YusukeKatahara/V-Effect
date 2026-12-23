@@ -21,11 +21,13 @@ class ForceUpdateService {
   /// アプリ起動時に呼び出し、リモート構成の取得とバージョン比較を行います。
   Future<void> checkForceUpdate() async {
     try {
-      // 1. デフォルト値の設定
+      // 1. デフォルト値の設定（Remote Config 全キーを一括登録して上書き競合を防ぐ）
       await _remoteConfig.setDefaults(<String, dynamic>{
         'minimum_version': '1.0.0',
         'force_update_enabled': false,
         'force_update_message': '新しいバージョンが利用可能です。セキュリティ向上のため、アプリのアップデートをお願いいたします。',
+        'yearly_review_enabled': false,
+        'yearly_review_year': 2026,
       });
 
       // 2. フェッチの実行（12時間のキャッシュ、デバッグ時はキャッシュを無効化）

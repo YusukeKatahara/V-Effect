@@ -29,7 +29,10 @@ import '../widgets/shimmer_container.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/weekly_review_provider.dart';
+import '../providers/yearly_review_provider.dart';
+import '../widgets/v_rewind_banner.dart';
 import 'weekly_review_screen.dart';
+import 'v_rewind/v_rewind_screen.dart';
 
 
 // ---── コンポーネントのインポート ──
@@ -1479,6 +1482,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SliverToBoxAdapter(child: SizedBox(height: 16)),
                   
+                  // ---── V-REWIND（年間振り返り）アーカイブ導線 ──
+                  Consumer(
+                    builder: (context, ref, child) {
+                      final rewindConfig = ref.watch(yearlyReviewConfigProvider);
+                      if (!rewindConfig.enabled) {
+                        return const SliverToBoxAdapter(child: SizedBox.shrink());
+                      }
+                      return SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                        sliver: SliverToBoxAdapter(
+                          child: VRewindBanner(
+                            year: rewindConfig.year,
+                            isCompact: true,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      VRewindScreen(year: rewindConfig.year),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
                   // ---── 既読時の今週の振り返りバナー（週末のみ表示） ──
                   Consumer(
                     builder: (context, ref, child) {

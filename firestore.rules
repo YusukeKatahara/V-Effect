@@ -59,6 +59,13 @@ service cloud.firestore {
       match /weekly_advices/{docId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
+
+      // 年間振り返りスナップショット（V-REWIND）
+      // 本人のみ読み取り可。生成・キャッシュは Cloud Functions（Admin SDK）専用のためクライアントからの書き込みは禁止
+      match /yearly_reviews/{year} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
     }
 
     // ────────────────────────────────────────

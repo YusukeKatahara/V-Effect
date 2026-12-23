@@ -7,14 +7,45 @@
 ## 🔄 Current Status (現在の状況)
 - **Phase:** Live in Production / Performance Optimization & Feature Enhancement
 - **⚠️ IMPORTANT:** このアプリは既にApp Storeにて正式リリース済み（本番運用中）です。未リリースの前提で回答・実装を行わないこと。
-- **Last Updated:** 2026-11-02
-- **Activeエージェント:** Antigravity (Gemini 4 Argon)
-- **Current Task:** Bump version to 3.6.0+62, V-FIRE Streak Rescue System Fix & Deploy (Completed)
-- **Action:** バージョンを `3.6.0+62` に更新（iOS `Generated.xcconfig` 同期・`project.pbxproj` ターゲット検証済み）。`Post.copyWith` / `HomeData` キャッシュの `isRescuePost` 欠落バグ修正、自分のタスクカード（`TaskCard`）への救済吹き出し表示追加、通知一覧からの不死鳥ダイアログ（`VPhoenixRebirthDialog`）表示対応、および Cloud Functions（`onPostUpdated`, `sendPushNotification`, `sendDirectMessageNotification`）の本番デプロイを実施。
+- **Last Updated:** 2026-12-23
+- **Activeエージェント:** Antigravity
+- **Current Task:** Implement & Deploy V-REWIND 2026 Phase 1 (Year-in-Review Story Experience, 3-Tier Cache, Share Studio & Remote Config Gating — No Badge) (Completed)
+- **Action:** 年間振り返り機能「V-REWIND 2026」の Phase 1（バッジなし）を一気通貫で実装し、Firebase 本番環境（`firestore:rules`、`functions:getYearlyReview`、`functions:sendYearlyReviewNotification`、`remoteconfig`）へのデプロイを完了。Remote Config は本番の既存設定（`force_update_enabled: true`, `minimum_version: "1.11.1"` 等）と完全同期した上で `yearly_review_enabled: false` / `yearly_review_year: 2026` を安全に追加済み。`flutter analyze`（エラー・警告0件）、`flutter test`（全82件パス）、`cd functions && npm test`（全23件パス）の全成功を確認。
 
 ---
 
 ## 📝 Recent Changes (直近の変更内容)
+
+### 2026-12-23 (Antigravity)
+- **Implement V-REWIND 2026 Phase 1: Year-in-Review Story Experience (`functions/yearly_review_helper.js`, `functions/index.js`, `firestore.rules`, `remote_config.json`, `lib/models/yearly_review.dart`, `lib/providers/yearly_review_provider.dart`, `lib/screens/v_rewind/*`, `lib/widgets/v_rewind_*`):**
+  - **バックエンド集計・キャッシュ・AI総評 (`functions/yearly_review_helper.js`, `functions/index.js`, `functions/test_yearly_review_logic.js`):**
+    - `getYearlyReview`（HTTPS Callable）を新設。初回のみ Admin SDK で対象年の投稿・通知・上位フレンド情報を集計し、`isSecret` 投稿の写真・タスク名を厳格除外した上で8種類のアーキタイプ（称号）を決定、Gemini 2.5 Flash で日英のパーソナル総評と翌年テーマを生成して `users/{uid}/yearly_reviews/{year}` に永続保存。2回目以降は1ドキュメントキャッシュから即時返却。12月先行公開分は1月1日以降に1回のみ確定版（`isFinalized: true`）へ自動アップデート。
+    - 開発者権限限定・`dryRun: true` デフォルトの解禁プッシュ通知関数 `sendYearlyReviewNotification` を追加。
+  - **セキュリティルール＆無審査公開制御 (`firestore.rules`, `remote_config.json`, `lib/services/force_update_service.dart`):**
+    - `users/{uid}/yearly_reviews/{year}` に対し本人のみ `read` 許可・クライアント `write` 全面禁止のルールを追加（`firebase deploy --only firestore:rules --dry-run` で検証済み）。
+    - Remote Config に `yearly_review_enabled`（デフォルト `false`）と `yearly_review_year`（`2026`）を追加し、App Store 審査後にサーバー側から公開ON/OFFを制御可能に（デバッグビルド時はテスト用ON）。
+  - **Flutter モデル・3層キャッシュ・通知連携 (`lib/models/yearly_review.dart`, `lib/providers/yearly_review_provider.dart`, `lib/services/push_notification_service.dart`, `lib/main.dart`, `lib/config/routes.dart`):**
+    - `SharedPreferences` → `Firestore`（1 Read）→ `Cloud Functions`（＋未デプロイ時のローカルフォールバック）の3層キャッシュ構造を実装。
+    - 通知タップからの `VRewindScreen` 直接起動、および V-REWIND 画面内からフレンドへ年末の感謝を送れる `sendYearlyThanksNotification` を追加。
+  - **シネマティック・ストーリーズUI＆シェアスタジオ (`lib/widgets/v_rewind_heatmap.dart`, `lib/screens/v_rewind/v_rewind_screen.dart`, `lib/screens/v_rewind/v_rewind_share_screen.dart`, `lib/widgets/v_rewind_banner.dart`, `lib/widgets/home/announcement_area.dart`, `lib/screens/home_screen.dart`, `lib/screens/profile_screen.dart`, `lib/l10n/app_ja.arb`, `lib/l10n/app_en.arb`):**
+    - 全画面タップ進行（左右タップ遷移・長押し停止・下スワイプ終了・今年No.1 BGMの自動再生＆ミュート切替）の全8章構成を実装（0件は初回投稿トリガー画面、1〜9件は「覚醒の序章」モードへ自動最適化）。
+    - 365日ゴールド・ヒートマップ点灯演出、月別リズム＆トリビア、TOP3タスク＆AIカテゴリ、Before→After成長比較、殿堂入り1枚、仲間との絆＆不死鳥復活＆1タップ感謝送信、3D反転アーキタイプカード＆AI総評を搭載。
+    - 9:16 ストーリー最適化シェアスタジオ（総合カード / V-WALLモザイク / Before→After、Dark/Light切替、SNSシェア＆写真保存対応）と、ホーム・プロフィール両方のバナー導線・日英54キーを追加。
+  - **検証・デプロイ結果:** `flutter analyze`（対象14ファイルでエラー・警告0件）、`flutter test`（新規3件含む全82件パス）、`cd functions && npm test`（新規6件含む全23件パス）。Firebase 本番（`veffect`）へ `firestore:rules`、`functions:getYearlyReview`、`functions:sendYearlyReviewNotification`、`remoteconfig` をすべてデプロイ完了。
+
+### 2026-12-13 (Antigravity)
+- **Implement V-INSTANT Phase 1: Wearable Zero-Friction Instant Post (`functions/index.js`, `functions/instant_post_helper.js`, `wearable_capture_service.dart`, `smart_glass_banner.dart`, `wearable_settings_screen.dart`, `ios/Runner/*`):**
+  - **Cloud Functions 共通AI判定・一発投稿・30秒Undo (`functions/instant_post_helper.js`, `functions/index.js`, `functions/test_instant_post_logic.js`):**
+    - Gemini 2.5 Flash で撮影画像とユーザーの未完了タスク・予約・時刻を照合し、`confidence >= 0.85` かつプライバシー危険なし（個人情報・ブレ・顔アップ等）のときのみ自動投稿を許可する安全ガード付き `matchHeroTaskFromImage` / `createInstantPost` を実装。
+    - 既存の30秒通知遅延バッファ（`processPostNotifications`）と連動する `undoInstantPost` を実装。35秒以内の取り消し時に投稿・Storage画像を削除し、本日初投稿なら保護コレクション `instant_post_undo/{postId}` のスナップショットからストリーク・`lastPostedDate` を完全ロールバック。
+  - **Flutter モデル・EXIF検知サービス・UI (`post.dart`, `home_provider.dart`, `post_service.dart`, `upload_provider.dart`, `wearable_capture_service.dart`, `smart_glass_banner.dart`, `wearable_settings_screen.dart`, `feed_card.dart`, `camera_screen.dart`, `deep_link_service.dart`, `routes.dart`):**
+    - `Post` と `HomeData` キャッシュに任意フィールド `captureSource` を追加し、`FeedCard` 左上に `POV` / `V-CARD` / `INSTANT` のマイクロバッジを表示。
+    - ホーム画面・ヒーロータスク画面の上部に Metaグラス当日撮影写真を自動検知して1タップ投稿・タスク切替・編集ができる `SmartGlassBanner`（ライト・ダーク両対応）と、設定画面の `WearableSettingsScreen`・日英ローカライズを追加。
+  - **iOS ネイティブ EXIF検知・App Intents・30秒Undo通知 (`WearablePhotoDetector.swift`, `VEffectInstantPostIntent.swift`, `VEffectFirebaseBridge.h/.m`, `AppDelegate.swift`, `project.pbxproj`):**
+    - PhotoKit + ImageIO による高速 EXIF スキャンと MethodChannel（`com.veffect.app/wearable_capture`）を実装。
+    - Siri / AirPods / Apple Watch ショートカット / iPhone アクションボタンから画面を開かず一発投稿できる `InstantPostHeroTaskIntent`（iOS 16+）と、ロック画面・Apple Watch 通知から1タップで取り消せる `UNDO_INSTANT_POST` アクションを実装。
+    - `project.pbxproj` の既存 iOS Deployment Target を一切変更せずコンパイルできるよう、Objective-C ブリッジ（`VEffectFirebaseBridge`）経由で FirebaseAuth ID トークンを取得するクリーン構成を採用。
+  - **検証・デプロイ結果:** `flutter test`（全79件パス）、`cd functions && npm test`（全17件パス）、対象15ファイルの Dart 解析エラー・警告 0件、`flutter build ios --debug --no-codesign`（`Runner.app` ビルド成功）を確認。`firebase deploy --only functions:matchHeroTaskFromImage,functions:createInstantPost,functions:undoInstantPost` で新設3関数の本番デプロイおよびエンドポイント疎通・未認証401ガードまで検証完了。
 
 ### 2026-11-02 (Antigravity)
 - **Fix V-FIRE Streak Rescue System Bugs (`post.dart`, `home_provider.dart`, `task_card.dart`, `notifications_screen.dart`, `functions/index.js`):**

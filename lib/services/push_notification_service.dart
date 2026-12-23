@@ -453,6 +453,7 @@ class PushNotificationService {
 
   /// 今週の振り返り通知タップ時のコールバック
   static void Function()? onWeeklyReviewNotificationTap;
+  static void Function(int year)? onYearlyReviewNotificationTap;
 
   /// 通知タップによるアプリ起動を Analytics に記録
   void _handleNotificationOpen(RemoteMessage message) {
@@ -461,6 +462,9 @@ class PushNotificationService {
 
     if (type == 'weekly_review' || type == 'weeklyReviewAvailable') {
       onWeeklyReviewNotificationTap?.call();
+    } else if (type == 'yearly_review' || type == 'v_rewind') {
+      final year = int.tryParse(message.data['year']?.toString() ?? '') ?? 2026;
+      onYearlyReviewNotificationTap?.call(year);
     } else if (type == 'directMessage') {
       final chatId = message.data['chatId'] as String?;
       final senderId = message.data['senderId'] as String?;
@@ -1225,6 +1229,62 @@ class PushNotificationService {
           .set(notification.toFirestore());
     } catch (e) {
       debugPrint('Error sending weekly thanks notification: $e');
+    }
+  }
+
+  /// V-REWIND（年間振り返り）から相手に「今年の感謝」通知を送信する
+  Future<void> sendYearlyThanksNotification({
+    required String toUid,
+    required String fromUsername,
+    required bool isMostSentTo,
+    required int count,
+    required int year,
+  }) async {
+    try {
+      final myUid = _auth.currentUser?.uid;
+      if (myUid == null || toUid.isEmpty) return;
+
+      final isJa = PlatformDispatcher.instance.locale.languageCode == 'ja';
+      final String title;
+      final String body;
+
+      if (isMostSentTo) {
+        title = isJa
+            ? '🔥 $year年ありがとう！${year + 1}年もよろしく！'
+            : '🔥 Thanks for $year! Let\'s crush ${year + 1}!';
+        body = isJa
+            ? '$fromUsernameさんから「$year年、一番多くV FIRE（$count回）を送ったのはあなた！${year + 1}年も一緒に高め合おう🔥」と感謝が届きました！'
+            : '$fromUsername sent a V-REWIND $year note: "You received the most V FIREs ($count) from me in $year! Let\'s rise together in ${year + 1} 🔥"';
+      } else {
+        title = isJa
+            ? '👑 あなたが$year年のベストサポーター！'
+            : '👑 You were my #1 Supporter of $year!';
+        body = isJa
+            ? '$fromUsernameさんから「$year年、あなたの$count回のV FIREに一番支えられたよ！本当にありがとう✨」と感謝が届きました！'
+            : '$fromUsername sent a V-REWIND $year thank-you: "Your $count V FIREs fueled my year more than anyone else. Thank you! ✨"';
+      }
+
+      final notificationId =
+          'yearly_thanks_${year}_${myUid}_${DateTime.now().millisecondsSinceEpoch}';
+      final notification = AppNotification(
+        id: notificationId,
+        toUid: toUid,
+        fromUid: myUid,
+        type: NotificationType.reactionReceived,
+        title: title,
+        body: body,
+        createdAt: DateTime.now(),
+        sendPush: true,
+        isRead: false,
+        relatedId: myUid,
+      );
+
+      await _db
+          .collection('notifications')
+          .doc(notificationId)
+          .set(notification.toFirestore());
+    } catch (e) {
+      debugPrint('Error sending yearly thanks notification: $e');
     }
   }
 }

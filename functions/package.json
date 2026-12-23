@@ -6,7 +6,7 @@
   },
   "main": "index.js",
   "scripts": {
-    "test": "node test_push_logic.js"
+    "test": "node test_push_logic.js && node test_instant_post_logic.js && node test_yearly_review_logic.js"
   },
   "dependencies": {
     "@google/genai": "^2.8.0",

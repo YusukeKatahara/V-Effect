@@ -15,6 +15,8 @@ import '../models/season.dart';
 import '../widgets/shimmer_container.dart';
 import '../widgets/streak_flame.dart';
 import '../widgets/v_effect_header.dart';
+import '../widgets/home/smart_glass_banner.dart';
+import '../services/wearable_capture_service.dart';
 import '../widgets/frictionless_page_scroll_physics.dart';
 import 'camera_screen.dart';
 import '../widgets/entropic_conversion_overlay.dart';
@@ -273,6 +275,8 @@ class _HeroTasksScreenState extends ConsumerState<HeroTasksScreen>
       _soundService.stopBgm();
       _lastPausedTime ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
+      // アプリ復帰時に Metaグラスの新着未投稿写真をサイレント検知
+      ref.read(detectedWearablePhotoProvider.notifier).refresh();
       // 復帰時に自動で鳴らさない
       if (_lastPausedTime != null) {
         final elapsed = DateTime.now().difference(_lastPausedTime!);
@@ -692,6 +696,7 @@ class _HeroTasksScreenState extends ConsumerState<HeroTasksScreen>
             child: Column(
               children: [
                 _buildTitleBar(),
+                const SmartGlassBanner(),
                 SizedBox(
                   height: 76, // 固定高さで全画面統一
                   child: Center(

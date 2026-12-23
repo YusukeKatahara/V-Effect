@@ -22,6 +22,7 @@ class Post {
   final bool isSecret; // シークレットタスクの投稿かどうか
   final bool isPublic; // 全体公開のタイムラインへ投稿されたかどうか
   final bool isRescuePost; // ストリーク救済中の投稿かどうか
+  final String? captureSource; // 撮影ソース（'meta_glasses', 'apple_watch_vcard', 'shortcut', 'camera' 等）
 
   // ── フィールド名定数 ──
   static const String fieldUserId = 'userId';
@@ -42,6 +43,13 @@ class Post {
   static const String fieldIsSecret = 'isSecret';
   static const String fieldIsPublic = 'isPublic';
   static const String fieldIsRescuePost = 'isRescuePost';
+  static const String fieldCaptureSource = 'captureSource';
+
+  // ── captureSource 定数 ──
+  static const String sourceMetaGlasses = 'meta_glasses';
+  static const String sourceAppleWatchVCard = 'apple_watch_vcard';
+  static const String sourceShortcut = 'shortcut';
+  static const String sourceCamera = 'camera';
 
   const Post({
     required this.id,
@@ -63,6 +71,7 @@ class Post {
     this.isSecret = false,
     this.isPublic = false,
     this.isRescuePost = false,
+    this.captureSource,
   });
 
   /// Firestore の DocumentSnapshot からモデルを生成します
@@ -130,6 +139,7 @@ class Post {
       isSecret: data[fieldIsSecret] == true,
       isPublic: data[fieldIsPublic] == true,
       isRescuePost: data[fieldIsRescuePost] == true,
+      captureSource: data[fieldCaptureSource]?.toString(),
     );
   }
 
@@ -156,7 +166,8 @@ class Post {
           bgmArtworkUrl == other.bgmArtworkUrl &&
           isSecret == other.isSecret &&
           isPublic == other.isPublic &&
-          isRescuePost == other.isRescuePost;
+          isRescuePost == other.isRescuePost &&
+          captureSource == other.captureSource;
 
   @override
   int get hashCode =>
@@ -178,7 +189,8 @@ class Post {
       bgmArtworkUrl.hashCode ^
       isSecret.hashCode ^
       isPublic.hashCode ^
-      isRescuePost.hashCode;
+      isRescuePost.hashCode ^
+      captureSource.hashCode;
 
   bool _listEquals(List? a, List? b) {
     if (a == null) return b == null;
@@ -219,6 +231,7 @@ class Post {
       fieldIsSecret: isSecret,
       fieldIsPublic: isPublic,
       fieldIsRescuePost: isRescuePost,
+      if (captureSource != null) fieldCaptureSource: captureSource,
     };
   }
 
@@ -257,6 +270,7 @@ class Post {
     bool? isSecret,
     bool? isPublic,
     bool? isRescuePost,
+    String? captureSource,
   }) {
     return Post(
       id: id ?? this.id,
@@ -278,6 +292,7 @@ class Post {
       isSecret: isSecret ?? this.isSecret,
       isPublic: isPublic ?? this.isPublic,
       isRescuePost: isRescuePost ?? this.isRescuePost,
+      captureSource: captureSource ?? this.captureSource,
     );
   }
 }

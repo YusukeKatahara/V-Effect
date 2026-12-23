@@ -224,7 +224,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get resetPasswordLinkExpired => 'リンクの有効期限が切れています';
 
   @override
-  String get resetPasswordLinkInvalidPaste => 'リンクが正しくありません。メールのリンクをそのまま貼り付けてください';
+  String get resetPasswordLinkInvalidPaste =>
+      'リンクが正しくありません。メールのリンクをそのまま貼り付けてください';
 
   @override
   String get resetPasswordPasteLink => 'リンクを貼り付けてください';
@@ -242,7 +243,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get resetPasswordPasteLinkTitle => 'リンクを貼り付ける';
 
   @override
-  String get resetPasswordPasteLinkDesc => 'パスワードリセットメールに記載されているリンクをコピーして貼り付けてください';
+  String get resetPasswordPasteLinkDesc =>
+      'パスワードリセットメールに記載されているリンクをコピーして貼り付けてください';
 
   @override
   String get resetPasswordPasteLinkLabel => 'パスワードリセットリンク';
@@ -570,7 +572,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notificationSettingsStreakWarning => 'ストリーク危機通知を許可';
 
   @override
-  String get notificationSettingsStreakWarningDesc => '夜になってもタスクが完了していない時のリマインダー';
+  String get notificationSettingsStreakWarningDesc =>
+      '夜になってもタスクが完了していない時のリマインダー';
 
   @override
   String get notificationSettingsDm => 'ダイレクトメッセージ通知を許可';
@@ -582,7 +585,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notificationSettingsDmMessagePreview => 'メッセージ内容を表示';
 
   @override
-  String get notificationSettingsDmMessagePreviewDesc => '通知にメッセージのプレビューを含める（OFFで覗き見防止）';
+  String get notificationSettingsDmMessagePreviewDesc =>
+      '通知にメッセージのプレビューを含める（OFFで覗き見防止）';
 
   @override
   String get notificationSettingsDebugTitle => '開発者向けデバッグ機能';
@@ -655,7 +659,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get editProfileConfirmTitle => '確認';
 
   @override
-  String get editProfileConfirmMessage => 'この変更を保存すると、ユーザーIDは今後90日間変更できなくなります。\n\n本当によろしいですか？';
+  String get editProfileConfirmMessage =>
+      'この変更を保存すると、ユーザーIDは今後90日間変更できなくなります。\n\n本当によろしいですか？';
 
   @override
   String get editProfileCancel => 'キャンセル';
@@ -888,7 +893,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get securityChangeEmailDialogTitle => 'メールアドレスを変更';
 
   @override
-  String get securityChangeEmailDialogDesc => '新しいメールアドレスを入力してください。確認メールを送信します。';
+  String get securityChangeEmailDialogDesc =>
+      '新しいメールアドレスを入力してください。確認メールを送信します。';
 
   @override
   String get securityNewEmailLabel => '新しいメールアドレス';
@@ -897,13 +903,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get securityChangeEmailSend => '確認メールを送信';
 
   @override
-  String get securityEmailVerificationSent => '新しいアドレスに確認メールを送信しました。リンクをタップして変更を完了してください。';
+  String get securityEmailVerificationSent =>
+      '新しいアドレスに確認メールを送信しました。リンクをタップして変更を完了してください。';
 
   @override
   String get securityErrorGeneric => 'エラーが発生しました。';
 
   @override
-  String get securityErrorRecentLogin => 'セキュリティのため、一度ログアウトして再度ログインしてからやり直してください。';
+  String get securityErrorRecentLogin =>
+      'セキュリティのため、一度ログアウトして再度ログインしてからやり直してください。';
 
   @override
   String get securityErrorInvalidEmail => '無効なメールアドレスです。';
@@ -927,7 +935,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get securityDeleteConfirmTitle => 'アカウントを削除しますか？';
 
   @override
-  String get securityDeleteConfirmDesc => 'プロフィール・投稿などすべてのデータが完全に削除されます。この操作は取り消せません。';
+  String get securityDeleteConfirmDesc =>
+      'プロフィール・投稿などすべてのデータが完全に削除されます。この操作は取り消せません。';
 
   @override
   String get securityDeleteConfirmCancel => 'キャンセル';
@@ -1385,7 +1394,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profileScreenTrendTitle => '📈 ウィークリートレンド習慣';
 
   @override
-  String get profileScreenTrendSubtitle => '仲間が今週多く挑戦している習慣です。タップして自分の目標に追加できます。';
+  String get profileScreenTrendSubtitle =>
+      '仲間が今週多く挑戦している習慣です。タップして自分の目標に追加できます。';
 
   @override
   String get profileScreenTrendEmpty => 'トレンドデータがまだありません。';
@@ -1438,7 +1448,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profileScreenSecretTaskTitle => 'シークレットタスク';
 
   @override
-  String get profileScreenSecretTaskSubtitle => '友達のタイムラインでは写真がぼかされ、タスク名が非表示になります';
+  String get profileScreenSecretTaskSubtitle =>
+      '友達のタイムラインでは写真がぼかされ、タスク名が非表示になります';
 
   @override
   String get timelineSecretTaskLabel => 'シークレットタスク';
@@ -1462,7 +1473,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cameraScreenCameraLoading => 'カメラを起動中...';
 
   @override
-  String get cameraScreenCameraUnavailable => 'カメラを利用できません\n下のアルバムボタンから写真を選択してください';
+  String get cameraScreenCameraUnavailable =>
+      'カメラを利用できません\n下のアルバムボタンから写真を選択してください';
 
   @override
   String get cameraScreenPost => '証明する';
@@ -1507,7 +1519,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get heroTasksDeletePostButton => '削除';
 
   @override
-  String get heroTasksWelcomeMessage => 'V EFFECTへようこそ。\nここはあなたにとって最適な環境です。\n\nまずはカメラアイコンをタップして、\n最初のVを証明しましょう。';
+  String get heroTasksWelcomeMessage =>
+      'V EFFECTへようこそ。\nここはあなたにとって最適な環境です。\n\nまずはカメラアイコンをタップして、\n最初のVを証明しましょう。';
 
   @override
   String get notificationsTitle => '通知';
@@ -1589,7 +1602,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get onboardingFirstQuestTaskLabel => 'タスク名';
 
   @override
-  String get onboardingFirstQuestPrivacyNote => '※ トリガーは自分にのみ表示されます（他のユーザーには公開されません）';
+  String get onboardingFirstQuestPrivacyNote =>
+      '※ トリガーは自分にのみ表示されます（他のユーザーには公開されません）';
 
   @override
   String get onboardingFirstQuestCompleteButton => '完了';
@@ -1722,7 +1736,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notificationPromptTitle => '通知をONにして、習慣を続けよう';
 
   @override
-  String get notificationPromptDesc => '毎日のタスク忘れを防ぐリマインダーや、仲間が目標を達成した合図をお届けします。\n\n通知を受け取ることで刺激になり、毎日の継続率がアップします！\n（※ 通知はいつでも設定から変更・オフにできます）';
+  String get notificationPromptDesc =>
+      '毎日のタスク忘れを防ぐリマインダーや、仲間が目標を達成した合図をお届けします。\n\n通知を受け取ることで刺激になり、毎日の継続率がアップします！\n（※ 通知はいつでも設定から変更・オフにできます）';
 
   @override
   String get notificationPromptNext => '通知を設定する';
@@ -1734,7 +1749,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get friendInviteTitle => 'V (勝利) を仲間と証明しよう！';
 
   @override
-  String get friendInviteDesc => '最初のV Questの設定が完了しました！\n努力と勝利を共有するフレンドを誘いましょう！';
+  String get friendInviteDesc =>
+      '最初のV Questの設定が完了しました！\n努力と勝利を共有するフレンドを誘いましょう！';
 
   @override
   String get friendInviteShareButton => '友達を招待する (LINE等でシェア)';
@@ -1878,7 +1894,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get homeFriendPostsTitle => '仲間の努力が届いています';
 
   @override
-  String get homeStreakResetMessage => 'ストリークが止まったとしても、\nあなたの歩みさえ止まらなければ\nV EFFECTは何度でも引き起こせる。';
+  String get homeStreakResetMessage =>
+      'ストリークが止まったとしても、\nあなたの歩みさえ止まらなければ\nV EFFECTは何度でも引き起こせる。';
 
   @override
   String get vEffectCoreTitle => 'V EFFECT の使い方';
@@ -2059,10 +2076,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get categoryOther => 'その他';
 
   @override
-  String get habitStackingHint => '• ハビットスタッキング\n既存の習慣をトリガーにして新しい習慣を取り入れよう。\n例）カーテンを開けたら→ToDoリストを書く';
+  String get habitStackingHint =>
+      '• ハビットスタッキング\n既存の習慣をトリガーにして新しい習慣を取り入れよう。\n例）カーテンを開けたら→ToDoリストを書く';
 
   @override
-  String get temptationBundlingHint => '• テンプテーションバンドリング\n「やるべきこと」と「やりたいこと」をセットにしよう。\n例）デスクワークの時だけ、お気に入りのコーヒー（またはお菓子）を飲む。';
+  String get temptationBundlingHint =>
+      '• テンプテーションバンドリング\n「やるべきこと」と「やりたいこと」をセットにしよう。\n例）デスクワークの時だけ、お気に入りのコーヒー（またはお菓子）を飲む。';
 
   @override
   String get profileNoTaskPlaceholder => '（タスク）';
@@ -2187,7 +2206,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vPracticeDialogTitle => '全ユーザーへバッジ配布';
 
   @override
-  String get vPracticeDialogDesc => '現在登録されている全てのユーザーに、指定したバッジを強制的に装備させます。通知は飛びません。';
+  String get vPracticeDialogDesc =>
+      '現在登録されている全てのユーザーに、指定したバッジを強制的に装備させます。通知は飛びません。';
 
   @override
   String get vPracticeBadgeIdHint => 'バッジID (例: tester)';
@@ -2359,7 +2379,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profileHeroPicksRemoveConfirmTitle => 'ヒーローピックを解除しますか？';
 
   @override
-  String get profileHeroPicksRemoveConfirmDesc => 'この投稿をプロフィールのヒーローピックから解除します。（投稿自体は削除されません）';
+  String get profileHeroPicksRemoveConfirmDesc =>
+      'この投稿をプロフィールのヒーローピックから解除します。（投稿自体は削除されません）';
 
   @override
   String get profileHeroPicksMaxReached => 'ヒーローピックできるのは最大6枚までです';
@@ -2428,7 +2449,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get directChatBlockConfirmTitle => 'ユーザーをブロックしますか？';
 
   @override
-  String get directChatBlockConfirmDesc => 'ブロックすると、このユーザーとのメッセージのやり取りができなくなります。';
+  String get directChatBlockConfirmDesc =>
+      'ブロックすると、このユーザーとのメッセージのやり取りができなくなります。';
 
   @override
   String get directChatReportSuccess => '通報を受け付けました。ご協力ありがとうございます。';
@@ -2621,7 +2643,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get directChatDeleteConfirmTitle => 'トークを削除しますか？';
 
   @override
-  String get directChatDeleteConfirmMessage => 'このトーク履歴がお使いの端末から削除されます。相手側の履歴は削除されません。';
+  String get directChatDeleteConfirmMessage =>
+      'このトーク履歴がお使いの端末から削除されます。相手側の履歴は削除されません。';
 
   @override
   String get directChatPinnedToast => 'トークをピン留めしました';
@@ -2637,4 +2660,312 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get directChatDeletedToast => 'トークを削除しました';
+
+  @override
+  String get settingsWearableInstant => 'ウェアラブル・一発投稿';
+
+  @override
+  String get wearableSettingsTitle => 'ウェアラブル・一発投稿';
+
+  @override
+  String get wearableSettingsHeroTitle => 'ゼロ摩擦でヒーロータスクを投稿';
+
+  @override
+  String get wearableSettingsHeroDesc =>
+      'Metaグラスで撮った写真を自動検知したり、Siri・Apple Watch・アクションボタンから一発で投稿できます。';
+
+  @override
+  String get wearableSettingsMetaDetectTitle => 'Metaグラス写真の自動検知';
+
+  @override
+  String get wearableSettingsMetaDetectDesc =>
+      'アプリを開いた際、今日Metaグラスで撮った未投稿写真を自動で提案します。';
+
+  @override
+  String get wearableSettingsSmartAutoTitle => 'スマート自動投稿（AI安全ガード）';
+
+  @override
+  String get wearableSettingsSmartAutoDesc =>
+      'SiriやWatchからの実行時、AIの確信度が85%以上かつ安全な写真のみ即投稿し、迷う写真は確認に回します。';
+
+  @override
+  String get wearableSettingsAutoCaptionTitle => 'AIの一言キャプションを自動追加';
+
+  @override
+  String get wearableSettingsAutoCaptionDesc => '一発投稿時にAIが写真に合う短い一言を自動で添えます。';
+
+  @override
+  String get wearableSettingsPermissionTitle => '写真ライブラリのアクセス権限';
+
+  @override
+  String get wearableSettingsPermissionGranted => '許可済み（検知可能）';
+
+  @override
+  String get wearableSettingsPermissionLimited => '一部の写真のみ許可';
+
+  @override
+  String get wearableSettingsPermissionDenied => '未許可（タップして許可）';
+
+  @override
+  String get wearableSettingsCheckNow => '今すぐMetaグラス写真をスキャン';
+
+  @override
+  String get wearableSettingsScanNotFound => '今日Metaグラスで撮影された未投稿写真は見つかりませんでした';
+
+  @override
+  String get wearableSettingsScanFound => 'Metaグラスの写真を発見しました！ホーム画面から一発投稿できます。';
+
+  @override
+  String get wearableSettingsGuideSection => 'Siri・Apple Watch・アクションボタン設定';
+
+  @override
+  String get wearableSettingsSiriPhraseTitle =>
+      '音声で一発投稿（Siri / AirPods / Watch）';
+
+  @override
+  String get wearableSettingsSiriPhraseDesc =>
+      '「Hey Siri、V EFFECTでヒーロータスクを投稿」と話しかけるだけで、スマホを開かずに一発投稿できます。';
+
+  @override
+  String get wearableSettingsActionButtonTitle =>
+      'iPhone アクションボタン / Apple Watch';
+
+  @override
+  String get wearableSettingsActionButtonDesc =>
+      'iOSの「ショートカット」アプリから「ヒーロータスクを一発投稿」を選び、アクションボタンやWatch文字盤に設定できます。';
+
+  @override
+  String get wearableSettingsSafetyNote =>
+      '※ 一発投稿後も30秒間はフレンド通知が保留され、通知の「取り消す」からいつでもキャンセルできます。';
+
+  @override
+  String get smartGlassBannerTitle => 'Metaグラスの写真を発見';
+
+  @override
+  String smartGlassBannerPrivacyWarn(String reason) {
+    return '確認推奨：$reason';
+  }
+
+  @override
+  String get smartGlassBannerPostNow => '一発投稿';
+
+  @override
+  String get smartGlassBannerEdit => '編集';
+
+  @override
+  String get smartGlassBannerChangeTask => 'タスクを変更';
+
+  @override
+  String smartGlassBannerPostedToast(String taskName) {
+    return '🔥「$taskName」を一発投稿しました！';
+  }
+
+  @override
+  String get smartGlassBannerUndo => '取り消す';
+
+  @override
+  String get smartGlassBannerUndoneToast => '投稿を取り消しました';
+
+  @override
+  String vRewindHomeBannerTitle(int year) {
+    return '$year年の軌跡が届いています！';
+  }
+
+  @override
+  String vRewindProfileBannerTitle(int year) {
+    return '$year年の振り返りを見る';
+  }
+
+  @override
+  String vRewindPreparing(int year) {
+    return 'V-REWIND $year を紡いでいます...';
+  }
+
+  @override
+  String get vRewindLoadError =>
+      '振り返りの読み込み中に問題が発生しました。\n通信環境をご確認のうえ、もう一度お試しください。';
+
+  @override
+  String get vRewindRetry => 'もう一度読み込む';
+
+  @override
+  String get vRewindClose => '閉じる';
+
+  @override
+  String vRewindZeroTitle(int year) {
+    return '$year年、最初の1枚を残そう';
+  }
+
+  @override
+  String vRewindZeroDesc(int year) {
+    return '$year年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの V-REWIND $year が開放されます。';
+  }
+
+  @override
+  String get vRewindZeroCta => '最初の1枚を投稿する';
+
+  @override
+  String get vRewindOpeningTitle => 'あなたが燃やした、\n勝利の軌跡。';
+
+  @override
+  String get vRewindOpeningPrologueTitle => '覚醒の序章。\nすべては、この一歩から。';
+
+  @override
+  String vRewindOpeningStartedOn(String date) {
+    return 'あなたの挑戦は $date から始まった';
+  }
+
+  @override
+  String get vRewindTapToContinue => 'TAP TO CONTINUE';
+
+  @override
+  String vRewindVolumeHeadline(int year) {
+    return '$year年、積み上げた勝利の総量';
+  }
+
+  @override
+  String get vRewindStatVictories => 'TOTAL VICTORIES（総達成数）';
+
+  @override
+  String get vRewindStatActiveDays => '戦った日数';
+
+  @override
+  String get vRewindStatMaxStreak => '年間最長ストリーク';
+
+  @override
+  String get vRewindUnitDays => '日';
+
+  @override
+  String vRewindSecretNote(int count) {
+    return 'うち $count 回は、誰にも見せない静かな約束。';
+  }
+
+  @override
+  String get vRewindRhythmHeadline => 'あなたが最も輝いた季節とリズム';
+
+  @override
+  String get vRewindPeakMonthLabel => '最も燃え上がった月';
+
+  @override
+  String get vRewindGoldenTimeLabel => '黄金タイム';
+
+  @override
+  String get vRewindActiveWeekdayLabel => '覚醒曜日';
+
+  @override
+  String get vRewindTopTaskHeadline => '今年、あなたを創った相棒タスク';
+
+  @override
+  String vRewindTaskCountLabel(int count) {
+    return '$count回達成';
+  }
+
+  @override
+  String get vRewindEvolutionHeadline => 'あの日の最初の一歩と、いま';
+
+  @override
+  String get vRewindEvolutionSubtitle => '小さな積み重ねが、確かな変化の証明になった。';
+
+  @override
+  String get vRewindLegendHeadline => '今年いちばん燃え上がった1枚';
+
+  @override
+  String get vRewindBondsHeadline => '一人じゃなかった。支え合った炎。';
+
+  @override
+  String get vRewindVFireReceivedLabel => '受け取ったVFIRE';
+
+  @override
+  String get vRewindVFireSentLabel => '仲間に灯したVFIRE';
+
+  @override
+  String vRewindPhoenixRevivedText(int count) {
+    return '仲間との150 VFIREで、$count回の不死鳥復活を成し遂げた！';
+  }
+
+  @override
+  String vRewindPhoenixHelpedText(int count) {
+    return 'あなたの熱いVFIREが、$count回も仲間のストリークを救った！';
+  }
+
+  @override
+  String vRewindSupporterDesc(int count) {
+    return '合計 $count 回のVFIREで支えてくれた最高の応援者';
+  }
+
+  @override
+  String vRewindCheereeDesc(int count) {
+    return 'あなたが合計 $count 回のVFIREを届けた仲間';
+  }
+
+  @override
+  String get vRewindThanksSent => '今年のありがとう送信済み 💌';
+
+  @override
+  String vRewindSendThanks(int year) {
+    return '$year年のありがとうを送る 💌';
+  }
+
+  @override
+  String vRewindThanksSentToast(String name) {
+    return '$nameさんへ今年の感謝を届けました！🔥';
+  }
+
+  @override
+  String get vRewindOpenShareStudio => 'シェアカードを作る';
+
+  @override
+  String get vRewindReplay => 'もう一度見る';
+
+  @override
+  String get vRewindTimeMorning => '朝 (5:00〜12:00)';
+
+  @override
+  String get vRewindTimeAfternoon => '昼 (12:00〜18:00)';
+
+  @override
+  String get vRewindTimeEvening => '夜 (18:00〜24:00)';
+
+  @override
+  String get vRewindTimeLateNight => '深夜 (0:00〜5:00)';
+
+  @override
+  String vRewindTriviaEarliest(String date, String time) {
+    return '今年いちばん早起きな勝利：$date $time';
+  }
+
+  @override
+  String vRewindTriviaTopRunner(int count) {
+    return 'フレンド内で最初に達成したトップランナー獲得：$count回';
+  }
+
+  @override
+  String vRewindTriviaWearable(int count) {
+    return 'ウェアラブル・ショートカットからの瞬間記録：$count回';
+  }
+
+  @override
+  String vRewindTriviaGlobal(int count) {
+    return '世界のタイムラインへ挑戦を発信した回数：$count回';
+  }
+
+  @override
+  String get vRewindShareStudioTitle => 'V-REWIND シェアスタジオ';
+
+  @override
+  String get vRewindCardSummary => '総合カード';
+
+  @override
+  String get vRewindCardVWall => 'V-WALL';
+
+  @override
+  String get vRewindCardBeforeAfter => '成長比較';
+
+  @override
+  String get vRewindSavedToGallery => '画像を写真ライブラリに保存しました！✨';
+
+  @override
+  String vRewindSharePostText(int year, int count, String archetype) {
+    return 'V EFFECTのV-REWIND $year！今年は計$count回の勝利を積み上げ、称号は「$archetype」でした🔥 #VEFFECT #VRewind$year';
+  }
 }

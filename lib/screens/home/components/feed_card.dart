@@ -254,6 +254,17 @@ class FeedCard extends StatelessWidget {
                 ),
               ),
 
+            // ウェアラブル撮影ソースのマイクロバッジ（POV / V-CARD / INSTANT）
+            if (!isSecretPost &&
+                (post.captureSource == Post.sourceMetaGlasses ||
+                    post.captureSource == Post.sourceAppleWatchVCard ||
+                    post.captureSource == Post.sourceShortcut))
+              Positioned(
+                top: 16,
+                left: 16,
+                child: _buildCaptureSourceBadge(post.captureSource!),
+              ),
+
             // 三点リーダーボタン
             Positioned(
               top: 14,
@@ -493,6 +504,60 @@ class FeedCard extends StatelessWidget {
             child: TopRunnerBadge(),
           ),
       ],
+    );
+  }
+
+  /// Metaグラス / Apple Watch / ショートカット撮影を示す控えめなマイクロバッジ
+  Widget _buildCaptureSourceBadge(String captureSource) {
+    final String label;
+    final IconData icon;
+    switch (captureSource) {
+      case Post.sourceMetaGlasses:
+        label = 'POV';
+        icon = Icons.visibility_rounded;
+        break;
+      case Post.sourceAppleWatchVCard:
+        label = 'V-CARD';
+        icon = Icons.watch_rounded;
+        break;
+      default:
+        label = 'INSTANT';
+        icon = Icons.bolt_rounded;
+        break;
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: AppColors.accentGold.withValues(alpha: 0.45),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 12, color: AppColors.accentGold),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: GoogleFonts.outfit(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.0,
+                  color: AppColors.pureWhite,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

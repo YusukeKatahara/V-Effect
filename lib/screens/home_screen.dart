@@ -25,11 +25,15 @@ import '../widgets/v_effect_header.dart';
 import '../widgets/native_ad_card.dart';
 import '../widgets/home/home_skeleton_body.dart';
 import '../widgets/home/friend_request_banner.dart';
+import '../widgets/home/smart_glass_banner.dart';
 import '../widgets/home/announcement_area.dart';
+import '../services/wearable_capture_service.dart';
 import '../widgets/home/home_empty_state.dart';
 import 'weekly_review_screen.dart';
+import 'v_rewind/v_rewind_screen.dart';
 import '../providers/vfire_provider.dart';
 import '../providers/weekly_review_provider.dart';
+import '../providers/yearly_review_provider.dart';
 import '../services/migration_service.dart';
 
 import '../providers/home_provider.dart';
@@ -301,6 +305,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _requestTrackingAuthorization();
       MigrationService.instance.runTaskIdMigration();
+      // ウェアラブル連携設定の App Group 同期 ＆ Metaグラス写真のサイレント自動検知
+      WearableCaptureService.instance.syncInitialConfig();
+      ref.read(detectedWearablePhotoProvider.notifier).refresh();
     });
   }
 
@@ -560,6 +567,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _lastPausedTime ??= DateTime.now();
       _cancelAdRefreshTimer(); // バックグラウンド移行時は無駄なリクエストを防ぐためタイマーをクリア
     } else if (state == AppLifecycleState.resumed) {
+      // アプリ復帰時に Metaグラスで新しく撮った未投稿写真がないかサイレント検知
+      ref.read(detectedWearablePhotoProvider.notifier).refresh();
+
       final page = _pageController.hasClients ? _pageController.safePage?.round() ?? _lastKnownPage.round() : 10000;
       final actualIndex = _feedItems.isNotEmpty ? (page % _feedItems.length + _feedItems.length) % _feedItems.length : 0;
 
@@ -1042,6 +1052,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       debugPrint('Error showing rebirth dialog: $e');
       if (context.mounted) {
         VPhoenixRebirthDialog.show(context, streakDays: 1);
+      }
+    }
+  }
+
+  Future<void> _openVRewind(int year) async {
+    try {
+      // ホームでの BGM と干渉しないよう、遷移前に一度停止
+      await SoundService.instance.stopBgm();
+      await markYearlyReviewAsRead(ref, year);
+      if (!mounted) return;
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VRewindScreen(year: year),
+        ),
+      );
+    } catch (e, stack) {
+      debugPrint('V-REWIND Open Error: $e\n$stack');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context)!.homeUnexpectedError)),
+        );
       }
     }
   }
@@ -1630,7 +1663,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             top: MediaQuery.paddingOf(context).top + 52.0,
             left: 12,
             right: 12,
-            child: AnnouncementArea(onOpenWeeklyReview: _openWeeklyReview),
+            child: AnnouncementArea(
+              onOpenWeeklyReview: _openWeeklyReview,
+              onOpenVRewind: _openVRewind,
+            ),
           ),
         ],
       ),
@@ -1648,6 +1684,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           const UploadProgressBar(), // 最上部にアップロード進捗バーを表示
           _buildTitleBar(),
           const FriendRequestBanner(),
+          const SmartGlassBanner(),
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 800),

@@ -29,6 +29,7 @@ class UploadState {
   final String? bgmArtist;
   final String? bgmArtworkUrl;
   final bool isPublic;
+  final String? captureSource;
 
   UploadState({
     required this.status,
@@ -42,6 +43,7 @@ class UploadState {
     this.bgmArtist,
     this.bgmArtworkUrl,
     this.isPublic = false,
+    this.captureSource,
   });
 
   UploadState copyWith({
@@ -56,6 +58,7 @@ class UploadState {
     String? bgmArtist,
     String? bgmArtworkUrl,
     bool? isPublic,
+    String? captureSource,
   }) {
     return UploadState(
       status: status ?? this.status,
@@ -69,6 +72,7 @@ class UploadState {
       bgmArtist: bgmArtist ?? this.bgmArtist,
       bgmArtworkUrl: bgmArtworkUrl ?? this.bgmArtworkUrl,
       isPublic: isPublic ?? this.isPublic,
+      captureSource: captureSource ?? this.captureSource,
     );
   }
 }
@@ -90,6 +94,7 @@ class UploadNotifier extends StateNotifier<UploadState> {
     String? bgmArtist,
     String? bgmArtworkUrl,
     bool isPublic = false,
+    String? captureSource,
   }) async {
     // 既にアップロード中の場合は多重実行を防止
     if (state.status == UploadStatus.uploading) return;
@@ -106,6 +111,7 @@ class UploadNotifier extends StateNotifier<UploadState> {
       bgmArtist: bgmArtist,
       bgmArtworkUrl: bgmArtworkUrl,
       isPublic: isPublic,
+      captureSource: captureSource,
     );
 
     await _executeUpload();
@@ -170,6 +176,7 @@ class UploadNotifier extends StateNotifier<UploadState> {
         bgmArtist: state.bgmArtist,
         bgmArtworkUrl: state.bgmArtworkUrl,
         isPublic: state.isPublic,
+        captureSource: state.captureSource,
       );
 
       _dummyProgressTimer?.cancel();

@@ -5,12 +5,30 @@ const { onTaskDispatched } = require("firebase-functions/v2/tasks");
 const { getFunctions } = require("firebase-admin/functions");
 const { defineSecret } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const crypto = require("crypto");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { getAuth } = require("firebase-admin/auth");
 const { getStorage } = require("firebase-admin/storage");
 const nodemailer = require("nodemailer");
 const { GoogleGenAI, Type, Schema } = require("@google/genai");
+const {
+  DEFAULT_TZ_OFFSET_MINUTES,
+  DEFAULT_CONFIDENCE_THRESHOLD,
+  DEFAULT_MAX_UNDO_WINDOW_MS,
+  formatLocalDateString,
+  getStartOfLocalDayUtc,
+  getStartOfNextLocalDayUtc,
+  calculateStreakUpdatesServer,
+  pickFallbackTaskCandidate,
+  evaluateAiMatchSafety,
+  canUndoInstantPost,
+} = require("./instant_post_helper");
+const {
+  DEFAULT_TZ_OFFSET_MINUTES: YEARLY_DEFAULT_TZ_OFFSET,
+  isYearFinalized,
+  aggregateYearlyReviewData,
+} = require("./yearly_review_helper");
 
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 
@@ -2676,4 +2694,1031 @@ exports.sendDirectMessageNotification = onDocumentCreated(
     }
   }
 );
+
+// ──────────────────────────────────────────────────────────────────────────────
+// V-INSTANT: ウェアラブル（Metaグラス・Apple Watch・Siri等）ゼロ摩擦一発投稿基盤
+// ──────────────────────────────────────────────────────────────────────────────
+
+const ALLOWED_CAPTURE_SOURCES = new Set([
+  "meta_glasses",
+  "apple_watch_vcard",
+  "shortcut",
+  "camera",
+]);
+
+/**
+ * Data URL プレフィックスを除去し、純粋な Base64 文字列と Buffer に変換・検証する。
+ */
+function parseAndValidateImageBase64(rawBase64, maxBytes) {
+  if (typeof rawBase64 !== "string" || rawBase64.trim().length === 0) {
+    throw new HttpsError("invalid-argument", "画像データ（imageBase64）が必要です。");
+  }
+  const cleaned = rawBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
+  // Base64 は実バイト数の約 4/3 倍のため、先に文字数で弾いてメモリ保護する
+  if (cleaned.length > Math.ceil(maxBytes * 1.4)) {
+    throw new HttpsError("invalid-argument", "画像サイズが大きすぎます。");
+  }
+  const buffer = Buffer.from(cleaned, "base64");
+  if (!buffer || buffer.length < 32 || buffer.length > maxBytes) {
+    throw new HttpsError("invalid-argument", "不正またはサイズ超過の画像データです。");
+  }
+  return { cleanedBase64: cleaned, buffer };
+}
+
+/**
+ * ユーザーの登録タスク・開催中シーズンタスク・本日予約・本日完了状況を一括取得する。
+ */
+async function loadUserTaskCandidates(db, uid, now, tzOffsetMinutes) {
+  const startOfTodayUtc = getStartOfLocalDayUtc(now, tzOffsetMinutes);
+  const todayStr = formatLocalDateString(now, tzOffsetMinutes);
+
+  const [userSnap, todayPostsSnap, seasonsSnap] = await Promise.all([
+    db.collection("users").doc(uid).get(),
+    db
+      .collection("posts")
+      .where("userId", "==", uid)
+      .where("createdAt", ">=", Timestamp.fromDate(startOfTodayUtc))
+      .get(),
+    db
+      .collection("seasons")
+      .where("startDate", "<=", Timestamp.fromDate(now))
+      .get(),
+  ]);
+
+  if (!userSnap.exists) {
+    throw new HttpsError("not-found", "ユーザー情報が見つかりません。");
+  }
+
+  const userData = userSnap.data() || {};
+  const completedTitlesToday = new Set();
+  todayPostsSnap.docs.forEach((doc) => {
+    const tName = doc.data()?.taskName;
+    if (typeof tName === "string" && tName.trim().length > 0) {
+      completedTitlesToday.add(tName.trim());
+    }
+  });
+
+  const rawUserTasks = Array.isArray(userData.tasks) ? userData.tasks : [];
+  const normalizedUserTasks = rawUserTasks
+    .map((item) => {
+      if (typeof item === "string") {
+        return { id: "", title: item.trim(), isSeason: false, isOneTime: false, isSecret: false };
+      }
+      if (!item || typeof item !== "object") return null;
+      const title = String(item.title || "").trim();
+      if (!title) return null;
+      return {
+        id: String(item.id || ""),
+        title,
+        trigger: item.trigger ? String(item.trigger) : null,
+        reminderTime: item.reminderTime ? String(item.reminderTime) : null,
+        isSeason: item.isSeason === true,
+        seasonId: item.seasonId ? String(item.seasonId) : null,
+        isOneTime: item.isOneTime === true,
+        isSecret: item.isSecret === true,
+      };
+    })
+    .filter(Boolean);
+
+  // 開催中シーズンタスクをマージ
+  const processedSeasonIds = new Set(
+    Array.isArray(userData.processedSeasonTaskIds)
+      ? userData.processedSeasonTaskIds.map((e) => String(e))
+      : []
+  );
+  const existingSeasonIds = new Set(
+    normalizedUserTasks.filter((t) => t.isSeason && t.seasonId).map((t) => t.seasonId)
+  );
+
+  const candidates = [];
+  const addedTitles = new Set();
+
+  seasonsSnap.docs.forEach((doc) => {
+    const sData = doc.data() || {};
+    const endDate = sData.endDate ? sData.endDate.toDate() : null;
+    const sTaskName = String(sData.taskName || "").trim();
+    if (!endDate || now >= endDate || !sTaskName) return;
+    if (processedSeasonIds.has(doc.id) && !existingSeasonIds.has(doc.id)) return;
+    if (addedTitles.has(sTaskName)) return;
+
+    const existing = normalizedUserTasks.find(
+      (t) => t.isSeason && (t.seasonId === doc.id || t.title === sTaskName)
+    );
+    candidates.push({
+      id: existing?.id || "",
+      title: sTaskName,
+      trigger: existing?.trigger || null,
+      reminderTime: existing?.reminderTime || null,
+      isSeason: true,
+      seasonId: doc.id,
+      isOneTime: false,
+      isSecret: existing?.isSecret === true,
+      isCompletedToday: completedTitlesToday.has(sTaskName),
+    });
+    addedTitles.add(sTaskName);
+  });
+
+  normalizedUserTasks.forEach((t) => {
+    if (!addedTitles.has(t.title)) {
+      candidates.push({
+        ...t,
+        isCompletedToday: completedTitlesToday.has(t.title),
+      });
+      addedTitles.add(t.title);
+    }
+  });
+
+  const taskSchedules = userData.taskSchedules && typeof userData.taskSchedules === "object"
+    ? userData.taskSchedules
+    : {};
+  const scheduledIds = Array.isArray(taskSchedules[todayStr])
+    ? taskSchedules[todayStr].map((e) => String(e).trim()).filter(Boolean)
+    : [];
+
+  return {
+    userData,
+    candidates,
+    scheduledIds,
+    completedTitlesToday,
+    todayStr,
+  };
+}
+
+/**
+ * Gemini 2.5 Flash で画像とユーザーのタスク候補を照合し、安全な判定結果を返す。
+ */
+async function runGeminiTaskMatch({
+  cleanedBase64,
+  candidates,
+  scheduledIds,
+  localHour,
+  captureSource,
+  language,
+}) {
+  const fallbackTask = pickFallbackTaskCandidate(candidates, scheduledIds);
+
+  if (candidates.length === 0) {
+    return {
+      matchedTaskName: null,
+      matchedTaskId: null,
+      confidence: 0,
+      suggestedCaption: "",
+      privacyRisk: false,
+      privacyReason: "",
+      canAutoPost: false,
+      requiresConfirmationReason: "no_tasks_registered",
+      fallbackTaskName: null,
+    };
+  }
+
+  const taskListDescription = candidates
+    .map((t, idx) => {
+      const flags = [];
+      if (t.isCompletedToday) flags.push("本日達成済み");
+      else flags.push("本日未完了");
+      if (scheduledIds.includes(t.id) || scheduledIds.includes(t.title)) {
+        flags.push("本日カレンダー予約あり");
+      }
+      if (t.reminderTime) flags.push(`目安時刻:${t.reminderTime}`);
+      if (t.trigger) flags.push(`トリガー:${t.trigger}`);
+      return `${idx + 1}. "${t.title}" (${flags.join(" / ")})`;
+    })
+    .join("\n");
+
+  const safeHour = Number.isFinite(Number(localHour)) ? Math.trunc(Number(localHour)) : null;
+  const isEn = language === "en";
+  const prompt = [
+    "あなたは習慣化SNS「V EFFECT」のAIアシスタントです。",
+    "ユーザーがウェアラブル機器（Metaグラス等）で撮影した写真を見て、最も当てはまるユーザーの登録タスクを1つ選び、さらにSNS投稿して問題ない安全な写真かも判定してください。",
+    "",
+    `撮影ソース: ${captureSource || "meta_glasses"}`,
+    safeHour !== null ? `撮影時間帯: ${safeHour}時頃` : "",
+    "ユーザーの登録タスク一覧:",
+    taskListDescription,
+    "",
+    "判定ルール:",
+    "1. matched_task_name は必ず上記リストにあるタスク名と完全に一致する文字列を返すこと（どのタスクとも関連が薄い場合は空文字にする）。",
+    "2. 本日未完了のタスクや本日カレンダー予約のあるタスクを優先的に考慮すること。",
+    "3. 以下のいずれかに当てはまる場合は必ず privacy_risk = true にし、短い理由を privacy_reason に書くこと:",
+    "   - クレジットカード番号、身分証、住所、パスワード、業務機密・個人情報が見えるPC/スマホ画面",
+    "   - 意図せずポケット内や真っ暗・激しい手ブレで何が写っているか全く判別できない写真",
+    "   - 他人の顔が大きく鮮明に写り込んでおり盗撮・プライバシー侵害の恐れがある写真",
+    "4. confidence は 0.0〜1.0 で厳密に評価すること。写真から明らかにそのタスクだと分かる場合のみ 0.85 以上をつけること。",
+    isEn
+      ? "5. suggested_caption はポジティブで自然な英語の一言（40文字以内、絵文字1つまで）。"
+      : "5. suggested_caption はポジティブで自然な日本語の一言（25文字以内、絵文字1つまで）。",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType: "image/jpeg",
+                data: cleanedBase64,
+              },
+            },
+          ],
+        },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            matched_task_name: {
+              type: Type.STRING,
+              description: "登録タスク一覧の中から最も一致するタスク名。該当なしなら空文字。",
+            },
+            confidence: {
+              type: Type.NUMBER,
+              description: "判定の確信度 (0.0〜1.0)",
+            },
+            suggested_caption: {
+              type: Type.STRING,
+              description: "投稿に添える短いポジティブな一言案",
+            },
+            privacy_risk: {
+              type: Type.BOOLEAN,
+              description: "個人情報写り込み・真っ暗ブレ・他人の顔アップ等の誤爆リスクがあるか",
+            },
+            privacy_reason: {
+              type: Type.STRING,
+              description: "privacy_risk が true の場合の簡潔な理由（日本語または英語）",
+            },
+          },
+          required: [
+            "matched_task_name",
+            "confidence",
+            "suggested_caption",
+            "privacy_risk",
+            "privacy_reason",
+          ],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text);
+    const evaluated = evaluateAiMatchSafety(parsed, candidates, {
+      confidenceThreshold: DEFAULT_CONFIDENCE_THRESHOLD,
+    });
+    return {
+      ...evaluated,
+      fallbackTaskName: fallbackTask ? fallbackTask.title : null,
+    };
+  } catch (error) {
+    console.error("[V-INSTANT] Gemini image task match failed:", error);
+    // AI失敗時は絶対に自動投稿させず、フォールバック候補だけ返す
+    return {
+      matchedTaskName: fallbackTask ? fallbackTask.title : null,
+      matchedTaskId: fallbackTask ? fallbackTask.id : null,
+      confidence: 0,
+      suggestedCaption: "",
+      privacyRisk: false,
+      privacyReason: "",
+      canAutoPost: false,
+      requiresConfirmationReason: "ai_error",
+      fallbackTaskName: fallbackTask ? fallbackTask.title : null,
+    };
+  }
+}
+
+/**
+ * 1. 画像とユーザーのタスク一覧から、Gemini 2.5 Flash で該当タスクと誤爆リスクを自動判定する。
+ * アプリ内 Metaグラス自動検知バナーや、投稿前のプリチェックで使用。
+ */
+exports.matchHeroTaskFromImage = onCall(
+  {
+    secrets: [geminiApiKey],
+    memory: "512MiB",
+    timeoutSeconds: 30,
+  },
+  async (request) => {
+    if (!request.auth || !request.auth.uid) {
+      throw new HttpsError("unauthenticated", "ログインが必要です。");
+    }
+
+    const uid = request.auth.uid;
+    const {
+      imageBase64,
+      localHour,
+      tzOffsetMinutes = DEFAULT_TZ_OFFSET_MINUTES,
+      captureSource = "meta_glasses",
+    } = request.data || {};
+
+    // タスク判定用画像は軽量リサイズ前提で最大 2MB に制限
+    const { cleanedBase64 } = parseAndValidateImageBase64(imageBase64, 2 * 1024 * 1024);
+    const safeSource = ALLOWED_CAPTURE_SOURCES.has(captureSource) ? captureSource : "meta_glasses";
+
+    const db = getFirestore();
+    const now = new Date();
+    const { userData, candidates, scheduledIds } = await loadUserTaskCandidates(
+      db,
+      uid,
+      now,
+      tzOffsetMinutes
+    );
+
+    const matchResult = await runGeminiTaskMatch({
+      cleanedBase64,
+      candidates,
+      scheduledIds,
+      localHour,
+      captureSource: safeSource,
+      language: userData.language || "ja",
+    });
+
+    return {
+      ...matchResult,
+      candidateTasks: candidates.map((t) => ({
+        id: t.id,
+        title: t.title,
+        isCompletedToday: t.isCompletedToday,
+        isSeason: t.isSeason,
+      })),
+    };
+  }
+);
+
+/**
+ * 2. iOS App Intents（Siri / アクションボタン / Watchショートカット）および
+ * バックグラウンド連携から安全にヒーロータスクを投稿する共通エンドポイント。
+ *
+ * autoPostOnly === true の場合（スマート自動切り替えモード）、
+ * AIの確信度が 85% 未満 または プライバシーリスク検知時は投稿せず
+ * status: "needs_confirmation" を返してユーザーに確認を促す。
+ */
+exports.createInstantPost = onCall(
+  {
+    secrets: [geminiApiKey],
+    memory: "512MiB",
+    timeoutSeconds: 60,
+  },
+  async (request) => {
+    if (!request.auth || !request.auth.uid) {
+      throw new HttpsError("unauthenticated", "ログインが必要です。");
+    }
+
+    const uid = request.auth.uid;
+    const {
+      imageBase64,
+      taskName: requestedTaskName,
+      caption: requestedCaption,
+      captureSource = "shortcut",
+      isPublic = false,
+      autoPostOnly = true,
+      useSuggestedCaption = false,
+      tzOffsetMinutes = DEFAULT_TZ_OFFSET_MINUTES,
+      localHour,
+    } = request.data || {};
+
+    // 投稿画像は最大 6MB まで許容
+    const { cleanedBase64, buffer: imageBuffer } = parseAndValidateImageBase64(
+      imageBase64,
+      6 * 1024 * 1024
+    );
+    const safeSource = ALLOWED_CAPTURE_SOURCES.has(captureSource) ? captureSource : "shortcut";
+    const safeIsPublic = isPublic === true;
+
+    const db = getFirestore();
+    const now = new Date();
+    const { userData, candidates, scheduledIds, todayStr } = await loadUserTaskCandidates(
+      db,
+      uid,
+      now,
+      tzOffsetMinutes
+    );
+
+    // ── Step 1: タスク決定＆安全ガード ──
+    let finalTaskName =
+      typeof requestedTaskName === "string" && requestedTaskName.trim().length > 0
+        ? requestedTaskName.trim().slice(0, 100)
+        : null;
+    let finalCaption =
+      typeof requestedCaption === "string" && requestedCaption.trim().length > 0
+        ? requestedCaption.trim().slice(0, 200)
+        : null;
+    let aiMatch = null;
+
+    // タスク未指定 または autoPostOnly（自動安全チェックON）のときは Gemini 判定を実施
+    if (!finalTaskName || autoPostOnly === true) {
+      aiMatch = await runGeminiTaskMatch({
+        cleanedBase64,
+        candidates,
+        scheduledIds,
+        localHour,
+        captureSource: safeSource,
+        language: userData.language || "ja",
+      });
+
+      // プライバシーリスクはタスク手動指定時でも autoPostOnly なら安全停止
+      if (autoPostOnly === true && aiMatch.privacyRisk) {
+        return {
+          status: "needs_confirmation",
+          reason: "privacy_risk",
+          privacyReason: aiMatch.privacyReason,
+          suggestedTaskName: finalTaskName || aiMatch.matchedTaskName || aiMatch.fallbackTaskName,
+          confidence: aiMatch.confidence,
+          suggestedCaption: aiMatch.suggestedCaption,
+        };
+      }
+
+      if (!finalTaskName) {
+        if (autoPostOnly === true && !aiMatch.canAutoPost) {
+          return {
+            status: "needs_confirmation",
+            reason: aiMatch.requiresConfirmationReason || "low_confidence",
+            privacyReason: aiMatch.privacyReason,
+            suggestedTaskName: aiMatch.matchedTaskName || aiMatch.fallbackTaskName,
+            confidence: aiMatch.confidence,
+            suggestedCaption: aiMatch.suggestedCaption,
+          };
+        }
+        finalTaskName = aiMatch.matchedTaskName || aiMatch.fallbackTaskName || "Hero Task";
+      }
+
+      if (!finalCaption && useSuggestedCaption === true && aiMatch.suggestedCaption) {
+        finalCaption = aiMatch.suggestedCaption.slice(0, 200);
+      }
+    }
+
+    // ── Step 2: Storage へ画像アップロード ──
+    const timestampMs = now.getTime();
+    const randomSuffix = crypto.randomBytes(4).toString("hex");
+    const postId = `post_${uid}_${todayStr}_instant_${timestampMs}_${randomSuffix}`;
+    const storagePath = `posts/${uid}/${postId}.jpg`;
+    const downloadToken = crypto.randomUUID();
+
+    const bucket = getStorage().bucket();
+    const file = bucket.file(storagePath);
+    await file.save(imageBuffer, {
+      metadata: {
+        contentType: "image/jpeg",
+        metadata: {
+          firebaseStorageDownloadTokens: downloadToken,
+        },
+      },
+      resumable: false,
+    });
+
+    const imageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(storagePath)}?alt=media&token=${downloadToken}`;
+
+    // ── Step 3: タスク照合・ストリーク計算・シーズン集計 ──
+    const rawTasks = Array.isArray(userData.tasks) ? userData.tasks : [];
+    let matchedTaskId = null;
+    let isSecretTask = false;
+    let taskUpdated = false;
+
+    const updatedTasks = rawTasks.map((item) => {
+      if (item && typeof item === "object" && String(item.title || "").trim() === finalTaskName) {
+        if (matchedTaskId === null && item.id) {
+          matchedTaskId = String(item.id);
+        }
+        if (item.isSecret === true) {
+          isSecretTask = true;
+        }
+        if (item.isOneTime === true && !item.completedAt) {
+          taskUpdated = true;
+          return { ...item, completedAt: Timestamp.fromDate(now) };
+        }
+      }
+      return item;
+    });
+
+    const streakCalc = calculateStreakUpdatesServer({
+      userData,
+      now,
+      tzOffsetMinutes,
+    });
+    const streakUpdates = streakCalc.updates;
+    const streakResult = streakCalc.result;
+    const isRescueTriggeredOrActive =
+      userData.isRescueActive === true || streakUpdates.isRescueActive === true;
+
+    const expiresAt = getStartOfNextLocalDayUtc(now, tzOffsetMinutes);
+
+    const postDoc = {
+      userId: uid,
+      ...(matchedTaskId ? { taskId: matchedTaskId } : {}),
+      imageUrl,
+      thumbnailUrl: imageUrl,
+      taskName: finalTaskName,
+      caption: finalCaption,
+      createdAt: Timestamp.fromDate(now),
+      expiresAt: Timestamp.fromDate(expiresAt),
+      reactionCount: 0,
+      emojiReactedUserIds: [],
+      userReactions: {},
+      bgmUrl: null,
+      bgmTitle: null,
+      bgmArtist: null,
+      bgmArtworkUrl: null,
+      isSecret: isSecretTask,
+      isPublic: safeIsPublic,
+      isRescuePost: isRescueTriggeredOrActive,
+      captureSource: safeSource,
+    };
+
+    const combinedUserUpdates = {
+      ...streakUpdates,
+      totalPosts: FieldValue.increment(1),
+    };
+    if (taskUpdated) {
+      combinedUserUpdates.tasks = updatedTasks;
+    }
+
+    // シーズンタスク達成・バッジ付与判定（PostService.createPost と同一仕様）
+    const extraWritePromises = [];
+    try {
+      const seasonsSnap = await db
+        .collection("seasons")
+        .where("taskName", "==", finalTaskName)
+        .where("startDate", "<=", Timestamp.fromDate(now))
+        .get();
+
+      for (const sDoc of seasonsSnap.docs) {
+        const sData = sDoc.data() || {};
+        const endDate = sData.endDate ? sData.endDate.toDate() : null;
+        const startDate = sData.startDate ? sData.startDate.toDate() : null;
+        if (!endDate || !startDate || now >= endDate) continue;
+
+        const prevPostsSnap = await db
+          .collection("posts")
+          .where("userId", "==", uid)
+          .where("taskName", "==", finalTaskName)
+          .get();
+
+        const countedDays = new Set();
+        prevPostsSnap.docs.forEach((pDoc) => {
+          const pCreated = pDoc.data()?.createdAt?.toDate();
+          if (pCreated && pCreated > startDate && pCreated < endDate) {
+            countedDays.add(formatLocalDateString(pCreated, tzOffsetMinutes));
+          }
+        });
+        countedDays.add(todayStr);
+
+        const requiredCount = Number(sData.requiredPostsCount) || 12;
+        const badgeUrl = typeof sData.badgeImageUrl === "string" ? sData.badgeImageUrl : "";
+        const ownedBadges = Array.isArray(userData.ownedBadges) ? userData.ownedBadges : [];
+        if (countedDays.size >= requiredCount && badgeUrl && !ownedBadges.includes(badgeUrl)) {
+          combinedUserUpdates.ownedBadges = FieldValue.arrayUnion(badgeUrl);
+          combinedUserUpdates.equippedBadgeUrl = badgeUrl;
+          combinedUserUpdates.equippedBadgeAnimation = sData.badgeAnimation || "none";
+
+          const badgeNotifId = `badge_${uid}_${sDoc.id}`;
+          extraWritePromises.push(
+            db
+              .collection("users")
+              .doc(uid)
+              .collection("notifications")
+              .doc(badgeNotifId)
+              .set({
+                id: badgeNotifId,
+                toUid: uid,
+                type: "badgeAcquired",
+                title: "🎉 バッジ獲得！",
+                body: `シーズンタスク「${finalTaskName}」を達成し、新しいバッジを獲得しました！プロフィールで確認できます。`,
+                createdAt: Timestamp.fromDate(now),
+                sendPush: false,
+                isRead: false,
+                relatedId: sDoc.id,
+              })
+          );
+        }
+        break;
+      }
+    } catch (seasonErr) {
+      console.error("[V-INSTANT] Season badge evaluation failed (non-fatal):", seasonErr);
+    }
+
+    // ── Step 4: Firestore 書き込み（投稿 + ユーザー更新 + 30秒Undo用スナップショット） ──
+    const undoDeadlineMs = timestampMs + DEFAULT_MAX_UNDO_WINDOW_MS;
+    const undoDocRef = db.collection("instant_post_undo").doc(postId);
+
+    await Promise.all([
+      db.collection("posts").doc(postId).set(postDoc),
+      db.collection("users").doc(uid).update(combinedUserUpdates),
+      undoDocRef.set({
+        userId: uid,
+        storagePath,
+        isFirstPostToday: streakCalc.isFirstPostToday,
+        undoSnapshot: streakCalc.undoSnapshot,
+        taskUpdated,
+        previousTasks: taskUpdated ? rawTasks : null,
+        createdAt: Timestamp.fromDate(now),
+        expiresAt: Timestamp.fromDate(new Date(timestampMs + 10 * 60 * 1000)),
+      }),
+      ...extraWritePromises,
+    ]);
+
+    return {
+      status: "posted",
+      postId,
+      taskName: finalTaskName,
+      caption: finalCaption,
+      imageUrl,
+      captureSource: safeSource,
+      newStreak: streakResult.newStreak,
+      isRecordUpdating: streakResult.isRecordUpdating,
+      isRescuePost: isRescueTriggeredOrActive,
+      confidence: aiMatch ? aiMatch.confidence : 1.0,
+      undoDeadlineMs,
+    };
+  }
+);
+
+/**
+ * 3. 一発投稿から30秒以内（通信マージン込み35秒以内）の誤爆取り消し（Undo）。
+ * 投稿と画像を削除し、本日初投稿だった場合はストリークと lastPostedDate を投稿前へ完全ロールバックする。
+ * 既存の processPostNotifications（30秒遅延）が投稿不在を検知してフレンド通知を自動中止する。
+ */
+exports.undoInstantPost = onCall(async (request) => {
+  if (!request.auth || !request.auth.uid) {
+    throw new HttpsError("unauthenticated", "ログインが必要です。");
+  }
+
+  const uid = request.auth.uid;
+  const { postId } = request.data || {};
+  if (typeof postId !== "string" || postId.trim().length === 0) {
+    throw new HttpsError("invalid-argument", "postId が必要です。");
+  }
+
+  const db = getFirestore();
+  const postRef = db.collection("posts").doc(postId);
+  const undoRef = db.collection("instant_post_undo").doc(postId);
+
+  const [postSnap, undoSnap] = await Promise.all([postRef.get(), undoRef.get()]);
+  if (!postSnap.exists) {
+    return { status: "already_deleted", postId };
+  }
+
+  const postData = postSnap.data();
+  const check = canUndoInstantPost({
+    postData,
+    requesterUid: uid,
+    nowMs: Date.now(),
+    maxUndoWindowMs: DEFAULT_MAX_UNDO_WINDOW_MS,
+  });
+
+  if (!check.allowed) {
+    if (check.reason === "permission_denied") {
+      throw new HttpsError("permission-denied", "他人の投稿は取り消せません。");
+    }
+    if (check.reason === "undo_window_expired") {
+      throw new HttpsError("failed-precondition", "取り消し可能時間（30秒）を過ぎました。");
+    }
+    throw new HttpsError("failed-precondition", `取り消しできません (${check.reason})。`);
+  }
+
+  // 1. 投稿ドキュメントを削除（processPostNotifications の30秒後チェックでフレンド通知が自動中止される）
+  await postRef.delete();
+
+  // 2. ユーザーの totalPosts と（本日初投稿だった場合は）ストリーク・タスク状態をロールバック
+  const userUpdates = {
+    totalPosts: FieldValue.increment(-1),
+  };
+  let storagePath = null;
+  let streakRolledBack = false;
+
+  if (undoSnap.exists) {
+    const undoData = undoSnap.data() || {};
+    storagePath = undoData.storagePath || null;
+
+    if (undoData.isFirstPostToday === true && undoData.undoSnapshot) {
+      const snap = undoData.undoSnapshot;
+      userUpdates.streak = snap.streak;
+      userUpdates.maxStreak = snap.maxStreak;
+      userUpdates.streakProtections = snap.streakProtections;
+      userUpdates.lastPostedDate = snap.lastPostedDate;
+      userUpdates.recentPostDates = snap.recentPostDates;
+      userUpdates.isRescueActive = snap.isRescueActive === true;
+      userUpdates.prevStreak =
+        snap.prevStreak !== null && snap.prevStreak !== undefined
+          ? snap.prevStreak
+          : FieldValue.delete();
+      streakRolledBack = true;
+    }
+
+    if (undoData.taskUpdated === true && Array.isArray(undoData.previousTasks)) {
+      userUpdates.tasks = undoData.previousTasks;
+    }
+  }
+
+  await db.collection("users").doc(uid).update(userUpdates);
+
+  // 3. Storage 画像と一時 Undo レコードをクリーンアップ
+  if (storagePath) {
+    try {
+      await getStorage().bucket().file(storagePath).delete({ ignoreNotFound: true });
+    } catch (storageErr) {
+      console.error("[V-INSTANT] Failed to delete storage image during undo:", storageErr);
+    }
+  }
+  await undoRef.delete().catch(() => {});
+
+  return {
+    status: "undone",
+    postId,
+    streakRolledBack,
+  };
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// V-REWIND (年間振り返り機能 — Phase 1)
+// ════════════════════════════════════════════════════════════════════════════
+
+/**
+ * ユーザーの年間振り返り（V-REWIND）スナップショットを取得・初回生成する。
+ *
+ * 2回目以降の閲覧時は users/{uid}/yearly_reviews/{year} の1ドキュメントキャッシュを
+ * そのまま返すことで、Firestore Read数と Gemini API コストを最小化する。
+ * 12月中に生成された先行版（isFinalized: false）は、翌年1月1日以降に開かれた際
+ * 1回だけ確定版（isFinalized: true）へ自動アップデートする。
+ */
+exports.getYearlyReview = onCall(
+  {
+    secrets: [geminiApiKey],
+    memory: "512MiB",
+    timeoutSeconds: 60,
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "認証が必要です。");
+    }
+
+    const uid = request.auth.uid;
+    const rawYear = Number(request.data?.year);
+    const year = Number.isInteger(rawYear) && rawYear >= 2024 && rawYear <= 2035 ? rawYear : 2026;
+    const rawTz = Number(request.data?.tzOffsetMinutes);
+    const tzOffsetMinutes =
+      Number.isFinite(rawTz) && rawTz >= -720 && rawTz <= 840
+        ? rawTz
+        : YEARLY_DEFAULT_TZ_OFFSET;
+    const forceRefresh = request.data?.forceRefresh === true;
+
+    const db = getFirestore();
+    const nowUtc = new Date();
+    const finalizedNow = isYearFinalized(year, nowUtc, tzOffsetMinutes);
+    const cacheRef = db.collection("users").doc(uid).collection("yearly_reviews").doc(String(year));
+
+    // 1. キャッシュチェック（1 Read）
+    const cacheSnap = await cacheRef.get();
+    if (cacheSnap.exists) {
+      const cached = cacheSnap.data() || {};
+      const alreadyFinalized = cached.isFinalized === true;
+      const needsFinalizationUpgrade = !alreadyFinalized && finalizedNow;
+      const generatedAtMs = cached.generatedAtMs || 0;
+      const recentlyGenerated = nowUtc.getTime() - generatedAtMs < 30 * 60 * 1000;
+
+      // 確定済み または 確定昇格不要かつ（強制更新なし or 30分以内の再実行）なら即返却
+      if (alreadyFinalized || (!needsFinalizationUpgrade && (!forceRefresh || recentlyGenerated))) {
+        return {
+          ...cached,
+          fromCache: true,
+        };
+      }
+    }
+
+    // 2. 生データの並列取得（インデックス不要な単一条件クエリのみ使用）
+    const [userSnap, postsSnap, sentNotifSnap, receivedNotifSnap] = await Promise.all([
+      db.collection("users").doc(uid).get(),
+      db.collection("posts").where("userId", "==", uid).get(),
+      db.collection("notifications").where("fromUid", "==", uid).get(),
+      db.collection("notifications").where("toUid", "==", uid).get(),
+    ]);
+
+    const userData = userSnap.exists ? userSnap.data() || {} : {};
+    const posts = postsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const sentNotifications = sentNotifSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const receivedNotifications = receivedNotifSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+
+    // 先に1次集計して上位フレンドの UID を特定してから必要最小限だけプロフィールを読む
+    const preliminary = aggregateYearlyReviewData({
+      uid,
+      year,
+      userData,
+      posts,
+      sentNotifications,
+      receivedNotifications,
+      friendProfiles: {},
+      nowUtc,
+      tzOffsetMinutes,
+    });
+
+    const friendUidsToFetch = [
+      ...new Set(
+        [preliminary.biggestSupporter?.uid, preliminary.topCheeree?.uid].filter(
+          (id) => typeof id === "string" && id.length > 0 && id !== uid
+        )
+      ),
+    ];
+
+    const friendProfiles = {};
+    if (friendUidsToFetch.length > 0) {
+      const refs = friendUidsToFetch.map((fUid) => db.collection("users").doc(fUid));
+      const fSnaps = await db.getAll(...refs);
+      fSnaps.forEach((snap) => {
+        if (snap.exists) {
+          const d = snap.data() || {};
+          friendProfiles[snap.id] = {
+            displayName: d.displayName || d.username || "フレンド",
+            username: d.username || "",
+            photoUrl: d.photoUrl || null,
+          };
+        }
+      });
+    }
+
+    const result = aggregateYearlyReviewData({
+      uid,
+      year,
+      userData,
+      posts,
+      sentNotifications,
+      receivedNotifications,
+      friendProfiles,
+      nowUtc,
+      tzOffsetMinutes,
+    });
+
+    // 3. 投稿が1件以上あれば Gemini 2.5 Flash でパーソナル総評＆来年テーマを生成（年1回のみ）
+    if (result.totalPosts > 0) {
+      try {
+        const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
+        const topTasksText =
+          result.topTasks.length > 0
+            ? result.topTasks.map((t, i) => `${i + 1}. ${t.name} (${t.count}回)`).join(" / ")
+            : "非公開タスク中心";
+        const timeLabels = {
+          morning: "朝 (5:00〜12:00)",
+          afternoon: "昼 (12:00〜18:00)",
+          evening: "夜 (18:00〜24:00)",
+          lateNight: "深夜 (0:00〜5:00)",
+        };
+
+        const prompt = `あなたは習慣化SNSアプリ「V EFFECT」の年間振り返り「V-REWIND ${year}」の専属ナレーターです。
+以下のユーザーの${year}年の実際の努力データをもとに、映画のエンドロールのように胸が熱くなり、自分の1年を誇らしく思える短い総評と、${year + 1}年のワンテーマを日本語・英語の両方で生成してください。
+
+【ユーザーの${year}年データ】
+- モード: ${result.mode === "prologue" ? "始めたばかりの序章（1〜9回）" : "フル達成"}
+- 年間合計勝利（投稿）数: ${result.totalPosts}回
+- 行動したユニーク日数: ${result.activeDays}日
+- 年間最長ストリーク: ${result.maxStreakInYear}日
+- 最も燃えた月: ${result.peakMonth > 0 ? `${result.peakMonth}月 (${result.peakMonthCount}回)` : "なし"}
+- ゴールデンタイム: ${timeLabels[result.goldenTimeRange] || "マイペース"}
+- 代表タスク: ${topTasksText}
+- 受け取った総VFIRE: ${result.totalVFireReceived}回 / 送った総VFIRE: ${result.totalVFireSent}回
+- 仲間との救済復活回数: ${result.rescueRevivedCount}回
+- 判定された称号: ${result.archetype.titleEn}（${result.archetype.titleJa}）
+
+【厳守ルール】
+1. ユーザーを責める言葉・欠点の指摘・説教は一切禁止。100%全肯定＆誇りを感じさせる映画的で洗練されたトーンにすること。
+2. 架空の数値やデータにない出来事を捏造しないこと。
+3. narrativeJa は 70〜110文字、narrativeEn は 120〜200文字程度。
+4. nextYearThemeJa は 14〜28文字、nextYearThemeEn は 25〜55文字程度。`;
+
+        const response = await ai.models.generateContent({
+          model: "gemini-2.5-flash",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                narrativeJa: { type: Type.STRING },
+                narrativeEn: { type: Type.STRING },
+                nextYearThemeJa: { type: Type.STRING },
+                nextYearThemeEn: { type: Type.STRING },
+              },
+              required: ["narrativeJa", "narrativeEn", "nextYearThemeJa", "nextYearThemeEn"],
+            },
+          },
+        });
+
+        const parsed = JSON.parse(response.text);
+        if (parsed.narrativeJa && parsed.narrativeEn) {
+          result.aiNarrativeJa = String(parsed.narrativeJa).trim();
+          result.aiNarrativeEn = String(parsed.narrativeEn).trim();
+          if (parsed.nextYearThemeJa) {
+            result.aiNextYearThemeJa = String(parsed.nextYearThemeJa).trim();
+          }
+          if (parsed.nextYearThemeEn) {
+            result.aiNextYearThemeEn = String(parsed.nextYearThemeEn).trim();
+          }
+          result.isAiGenerated = true;
+        }
+      } catch (aiErr) {
+        console.error(`[V-REWIND] Gemini narrative failed for ${uid}, using fallback:`, aiErr);
+      }
+    }
+
+    const payloadToSave = {
+      ...result,
+      generatedAtMs: nowUtc.getTime(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    await cacheRef.set(payloadToSave);
+
+    return {
+      ...result,
+      generatedAtMs: nowUtc.getTime(),
+      fromCache: false,
+    };
+  }
+);
+
+/**
+ * 開発者専用：V-REWIND 解禁プッシュ通知を送信する（dryRun デフォルト true で安全保護）
+ */
+exports.sendYearlyReviewNotification = onCall(
+  { memory: "256MiB", timeoutSeconds: 120 },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "認証が必要です。");
+    }
+
+    const db = getFirestore();
+    const devDoc = await db.collection("app_config").doc("developers").get();
+    const developerUids = devDoc.exists && Array.isArray(devDoc.data()?.developerUids)
+      ? devDoc.data().developerUids
+      : [];
+    if (!developerUids.includes(request.auth.uid)) {
+      throw new HttpsError("permission-denied", "開発者権限が必要です。");
+    }
+
+    const rawYear = Number(request.data?.year);
+    const year = Number.isInteger(rawYear) && rawYear >= 2024 && rawYear <= 2035 ? rawYear : 2026;
+    const dryRun = request.data?.dryRun !== false;
+    const targetUid = typeof request.data?.targetUid === "string" && request.data.targetUid.trim().length > 0
+      ? request.data.targetUid.trim()
+      : null;
+
+    let recipientUids = [];
+    if (targetUid) {
+      recipientUids = [targetUid];
+    } else {
+      const startUtc = new Date(Date.UTC(year, 0, 1, 0, 0, 0) - YEARLY_DEFAULT_TZ_OFFSET * 60 * 1000);
+      const postsSnap = await db.collection("posts").where("createdAt", ">=", startUtc).get();
+      const uidSet = new Set();
+      postsSnap.forEach((doc) => {
+        const u = doc.data()?.userId;
+        if (u) uidSet.add(String(u));
+      });
+      recipientUids = [...uidSet];
+    }
+
+    if (dryRun) {
+      return {
+        dryRun: true,
+        year,
+        targetCount: recipientUids.length,
+      };
+    }
+
+    const dataPayload = {
+      type: "yearly_review",
+      year: String(year),
+    };
+
+    const chunkSize = 25;
+    let sentCount = 0;
+    for (let i = 0; i < recipientUids.length; i += chunkSize) {
+      const chunk = recipientUids.slice(i, i + chunkSize);
+      const refs = chunk.map((u) => db.collection("users").doc(u));
+      const snaps = await db.getAll(...refs);
+      await Promise.all(
+        snaps.map((snap) => {
+          if (!snap.exists) return Promise.resolve();
+          const isEn = snap.data()?.language === "en";
+          const title = isEn
+            ? `✨ Your V-REWIND ${year} is ready!`
+            : `✨ V-REWIND ${year} が届きました！`;
+          const body = isEn
+            ? `Relive your ${year} victories, top hero tasks, and the bonds that fueled your flame 🔥`
+            : `${year}年の努力の軌跡と仲間との絆を振り返ろう 🔥`;
+          sentCount += 1;
+          return sendPushToUser(snap.id, title, body, dataPayload);
+        })
+      );
+    }
+
+    return {
+      dryRun: false,
+      year,
+      targetCount: recipientUids.length,
+      sentCount,
+    };
+  }
+);
+
+
 

@@ -1,22 +1,34 @@
 {
   "parameters": {
+    "force_update_enabled": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    },
     "minimum_version": {
       "defaultValue": {
-        "value": "1.0.0"
+        "value": "1.11.1"
       },
       "valueType": "STRING"
     },
-    "force_update_enabled": {
+    "force_update_message": {
+      "defaultValue": {
+        "value": "新しいバージョンが利用可能です。セキュリティ向上のため、アプリストア等でアプリのアップデートをお願いいたします。"
+      },
+      "valueType": "STRING"
+    },
+    "yearly_review_enabled": {
       "defaultValue": {
         "value": "false"
       },
       "valueType": "BOOLEAN"
     },
-    "force_update_message": {
+    "yearly_review_year": {
       "defaultValue": {
-        "value": "新しいバージョンが利用可能です。セキュリティ向上のため、アプリのアップデートをお願いいたします。"
+        "value": "2026"
       },
-      "valueType": "STRING"
+      "valueType": "NUMBER"
     }
   }
 }

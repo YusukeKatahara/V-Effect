@@ -30,8 +30,10 @@ import '../screens/security_settings_screen.dart';
 import '../screens/blog_post_detail_screen.dart';
 import '../screens/blog_post_editor_screen.dart';
 import '../screens/display_settings_screen.dart';
+import '../screens/wearable_settings_screen.dart';
 import '../screens/chat/direct_chat_list_screen.dart';
 import '../screens/chat/direct_chat_screen.dart';
+import '../screens/v_rewind/v_rewind_screen.dart';
 
 
 
@@ -67,14 +69,17 @@ class AppRoutes {
   static const String onboardingProfile     = '/onboarding/profile';
   static const String onboardingFirstQuest  = '/onboarding/first-quest';
   static const String displaySettings       = '/display-settings';
+  static const String wearableSettings      = '/wearable-settings';
   static const String vTimeline             = '/v-timeline';
   static const String directChatList        = '/direct-chats';
   static const String directChat            = '/direct-chat';
+  static const String vRewind               = '/v-rewind';
 
 
   static Map<String, WidgetBuilder> get routes => {
         wrapper: (context) => const AuthWrapper(),
         displaySettings: (context) => const DisplaySettingsScreen(),
+        wearableSettings: (context) => const WearableSettingsScreen(),
         directChatList: (context) => const DirectChatListScreen(),
         directChat: (context) {
           final args = ModalRoute.of(context)?.settings.arguments as DirectChatScreenArgs;
@@ -90,8 +95,16 @@ class AppRoutes {
           return MainShell(initialIndex: MainShell.activeTabIndex.value);
         },
         camera: (context) {
-          final args = ModalRoute.of(context)?.settings.arguments as String?;
-          return CameraScreen(heroTaskName: args);
+          final args = ModalRoute.of(context)?.settings.arguments;
+          if (args is CameraScreenArgs) {
+            return CameraScreen(
+              heroTaskName: args.heroTaskName,
+              initialImagePath: args.initialImagePath,
+              initialCaption: args.initialCaption,
+              captureSource: args.captureSource,
+            );
+          }
+          return CameraScreen(heroTaskName: args as String?);
         },
         profileSetup: (context) => const ProfileSetupScreen(),
         taskSetup: (context) => const TaskSetupScreen(),
@@ -117,5 +130,10 @@ class AppRoutes {
         onboardingProfile: (context) => const OnboardingProfileSettingsScreen(),
         onboardingFirstQuest: (context) => const FirstVQuestScreen(),
         vTimeline: (context) => const VTimelineScreen(),
+        vRewind: (context) {
+          final args = ModalRoute.of(context)?.settings.arguments;
+          final year = args is int ? args : 2026;
+          return VRewindScreen(year: year);
+        },
       };
 }
