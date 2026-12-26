@@ -1254,14 +1254,14 @@ class PushNotificationService {
             : '🔥 Thanks for $year! Let\'s crush ${year + 1}!';
         body = isJa
             ? '$fromUsernameさんから「$year年、一番多くV FIRE（$count回）を送ったのはあなた！${year + 1}年も一緒に高め合おう🔥」と感謝が届きました！'
-            : '$fromUsername sent a V-REWIND $year note: "You received the most V FIREs ($count) from me in $year! Let\'s rise together in ${year + 1} 🔥"';
+            : '$fromUsername sent a MY V EFFECT $year note: "You received the most V FIREs ($count) from me in $year! Let\'s rise together in ${year + 1} 🔥"';
       } else {
         title = isJa
             ? '👑 あなたが$year年のベストサポーター！'
             : '👑 You were my #1 Supporter of $year!';
         body = isJa
             ? '$fromUsernameさんから「$year年、あなたの$count回のV FIREに一番支えられたよ！本当にありがとう✨」と感謝が届きました！'
-            : '$fromUsername sent a V-REWIND $year thank-you: "Your $count V FIREs fueled my year more than anyone else. Thank you! ✨"';
+            : '$fromUsername sent a MY V EFFECT $year thank-you: "Your $count V FIREs fueled my year more than anyone else. Thank you! ✨"';
       }
 
       final notificationId =

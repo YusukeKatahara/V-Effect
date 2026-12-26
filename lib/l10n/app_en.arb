@@ -1273,25 +1273,39 @@
   },
   "smartGlassBannerUndo": "Undo",
   "smartGlassBannerUndoneToast": "Post undone",
-  "vRewindHomeBannerTitle": "Your {year} Chronicle is ready!",
+  "vRewindHomeBannerTitle": "Your MY V EFFECT {year} is ready!",
   "@vRewindHomeBannerTitle": {
     "placeholders": {
       "year": { "type": "int" }
     }
   },
-  "vRewindProfileBannerTitle": "Replay your {year} V-REWIND",
+  "vRewindProfileBannerTitle": "Replay your MY V EFFECT {year}",
   "@vRewindProfileBannerTitle": {
     "placeholders": {
       "year": { "type": "int" }
     }
   },
-  "vRewindPreparing": "Crafting your V-REWIND {year}...",
+  "vRewindPreparing": "Crafting your MY V EFFECT {year}...",
   "@vRewindPreparing": {
     "placeholders": {
       "year": { "type": "int" }
     }
   },
-  "vRewindLoadError": "We couldn't load your V-REWIND right now.\nPlease check your connection and try again.",
+  "vRewindLoadingStep1": "Gathering your {year} memories...",
+  "@vRewindLoadingStep1": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindLoadingStep2": "Counting every victory & streak...",
+  "vRewindLoadingStep3": "Reliving the flames shared with friends...",
+  "vRewindLoadingStep4": "Crafting your {year} archetype...",
+  "@vRewindLoadingStep4": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindLoadError": "We couldn't load your MY V EFFECT right now.\nPlease check your connection and try again.",
   "vRewindRetry": "Try Again",
   "vRewindClose": "Close",
   "vRewindZeroTitle": "Capture your first {year} proof",
@@ -1300,7 +1314,7 @@
       "year": { "type": "int" }
     }
   },
-  "vRewindZeroDesc": "You haven't posted in {year} yet. Share just one proof photo today to unlock your V-REWIND {year}.",
+  "vRewindZeroDesc": "You haven't posted in {year} yet. Share just one proof photo today to unlock your MY V EFFECT {year}.",
   "@vRewindZeroDesc": {
     "placeholders": {
       "year": { "type": "int" }
@@ -1417,12 +1431,12 @@
       "count": { "type": "int" }
     }
   },
-  "vRewindShareStudioTitle": "V-REWIND Share Studio",
+  "vRewindShareStudioTitle": "MY V EFFECT Share Studio",
   "vRewindCardSummary": "Summary",
   "vRewindCardVWall": "V-WALL",
   "vRewindCardBeforeAfter": "Evolution",
   "vRewindSavedToGallery": "Saved card to Photos! ✨",
-  "vRewindSharePostText": "My V EFFECT V-REWIND {year}: {count} victories stacked, Archetype: {archetype} 🔥 #VEFFECT #VRewind{year}",
+  "vRewindSharePostText": "MY V EFFECT {year}: {count} victories stacked, Archetype: {archetype} 🔥 #VEFFECT #MyVEffect{year}",
   "@vRewindSharePostText": {
     "placeholders": {
       "year": { "type": "int" },

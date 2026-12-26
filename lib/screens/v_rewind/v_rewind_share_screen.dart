@@ -97,12 +97,12 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
         shareFile = XFile.fromData(
           pngBytes,
           mimeType: 'image/png',
-          name: 'v_rewind_${widget.review.year}.png',
+          name: 'my_v_effect_${widget.review.year}.png',
         );
       } else {
         final dir = await getTemporaryDirectory();
         final path =
-            '${dir.path}/v_rewind_${widget.review.year}_${DateTime.now().millisecondsSinceEpoch}.png';
+            '${dir.path}/my_v_effect_${widget.review.year}_${DateTime.now().millisecondsSinceEpoch}.png';
         final file = File(path);
         await file.writeAsBytes(pngBytes);
         shareFile = XFile(path);
@@ -447,12 +447,12 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
                   const VFlameIcon(size: 18, isGlowing: false),
                   const SizedBox(width: 6),
                   Text(
-                    'V-REWIND ${r.year}',
+                    'MY V EFFECT ${r.year}',
                     style: GoogleFonts.orbitron(
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w800,
                       color: AppColors.accentGold,
-                      letterSpacing: 2.0,
+                      letterSpacing: 1.4,
                     ),
                   ),
                 ],
@@ -742,12 +742,12 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'V-REWIND ${r.year}',
+                'MY V EFFECT ${r.year}',
                 style: GoogleFonts.orbitron(
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
                   color: AppColors.accentGold,
-                  letterSpacing: 2.0,
+                  letterSpacing: 1.4,
                 ),
               ),
               if (r.evolutionDays > 0)

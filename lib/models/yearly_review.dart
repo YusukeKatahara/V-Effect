@@ -67,8 +67,10 @@ class YearlyHighlightPost {
   final int reactionCount;
   final int emojiCount;
   final List<String> topEmojis;
+  final String? bgmUrl;
   final String? bgmTitle;
   final String? bgmArtist;
+  final String? bgmArtworkUrl;
 
   const YearlyHighlightPost({
     required this.postId,
@@ -81,8 +83,10 @@ class YearlyHighlightPost {
     this.reactionCount = 0,
     this.emojiCount = 0,
     this.topEmojis = const [],
+    this.bgmUrl,
     this.bgmTitle,
     this.bgmArtist,
+    this.bgmArtworkUrl,
   });
 
   /// 表示に最適な画像URL（サムネイルより高画質な元画像を優先）
@@ -112,8 +116,10 @@ class YearlyHighlightPost {
       reactionCount: (map['reactionCount'] as num?)?.toInt() ?? 0,
       emojiCount: (map['emojiCount'] as num?)?.toInt() ?? 0,
       topEmojis: emojis,
+      bgmUrl: map['bgmUrl']?.toString(),
       bgmTitle: map['bgmTitle']?.toString(),
       bgmArtist: map['bgmArtist']?.toString(),
+      bgmArtworkUrl: map['bgmArtworkUrl']?.toString(),
     );
   }
 
@@ -128,8 +134,10 @@ class YearlyHighlightPost {
         'reactionCount': reactionCount,
         'emojiCount': emojiCount,
         'topEmojis': topEmojis,
+        if (bgmUrl != null) 'bgmUrl': bgmUrl,
         if (bgmTitle != null) 'bgmTitle': bgmTitle,
         if (bgmArtist != null) 'bgmArtist': bgmArtist,
+        if (bgmArtworkUrl != null) 'bgmArtworkUrl': bgmArtworkUrl,
       };
 }
 
@@ -241,6 +249,10 @@ class YearlyArchetype {
 /// Firestore: `users/{uid}/yearly_reviews/{year}` および
 /// ローカルキャッシュ（SharedPreferences）と1対1で対応します。
 class YearlyReview {
+  /// 現在のスナップショットスキーマバージョン（複数BGM対応 = 2）
+  static const int currentSchemaVersion = 2;
+
+  final int schemaVersion;
   final int year;
   final String uid;
   final String username;
@@ -273,6 +285,7 @@ class YearlyReview {
   final YearlyHighlightPost? legendPost;
   final List<String> mosaicImageUrls;
   final YearlyBgmHighlight? topBgm;
+  final List<YearlyBgmHighlight> topBgms;
   final int totalVFireReceived;
   final int totalEmojiReceived;
   final int totalVFireSent;
@@ -290,6 +303,7 @@ class YearlyReview {
   final int generatedAtMs;
 
   // ── フィールド名定数 ──
+  static const String fieldSchemaVersion = 'schemaVersion';
   static const String fieldYear = 'year';
   static const String fieldUid = 'uid';
   static const String fieldUsername = 'username';
@@ -322,6 +336,7 @@ class YearlyReview {
   static const String fieldLegendPost = 'legendPost';
   static const String fieldMosaicImageUrls = 'mosaicImageUrls';
   static const String fieldTopBgm = 'topBgm';
+  static const String fieldTopBgms = 'topBgms';
   static const String fieldTotalVFireReceived = 'totalVFireReceived';
   static const String fieldTotalEmojiReceived = 'totalEmojiReceived';
   static const String fieldTotalVFireSent = 'totalVFireSent';
@@ -339,6 +354,7 @@ class YearlyReview {
   static const String fieldGeneratedAtMs = 'generatedAtMs';
 
   const YearlyReview({
+    this.schemaVersion = 1,
     required this.year,
     required this.uid,
     this.username = '',
@@ -371,6 +387,7 @@ class YearlyReview {
     this.legendPost,
     this.mosaicImageUrls = const [],
     this.topBgm,
+    this.topBgms = const [],
     this.totalVFireReceived = 0,
     this.totalEmojiReceived = 0,
     this.totalVFireSent = 0,
@@ -393,6 +410,16 @@ class YearlyReview {
     this.isAiGenerated = false,
     this.generatedAtMs = 0,
   });
+
+  /// スライド別再生に利用できる有効なBGMリスト（複数曲優先、旧データ時は topBgm にフォールバック）
+  List<YearlyBgmHighlight> get effectiveBgmList {
+    final list = topBgms.where((b) => b.previewUrl.isNotEmpty).toList();
+    if (list.isNotEmpty) return list;
+    if (topBgm != null && topBgm!.previewUrl.isNotEmpty) {
+      return [topBgm!];
+    }
+    return const [];
+  }
 
   /// 今年まだ1件も投稿がないか
   bool get isZero => mode == 'zero' || totalPosts <= 0;
@@ -503,11 +530,23 @@ class YearlyReview {
       final latestMap = _asStringKeyedMap(data[fieldLatestPost]);
       final legendMap = _asStringKeyedMap(data[fieldLegendPost]);
       final bgmMap = _asStringKeyedMap(data[fieldTopBgm]);
+      final rawTopBgms = data[fieldTopBgms];
+      final topBgms = <YearlyBgmHighlight>[];
+      if (rawTopBgms is Iterable) {
+        for (final item in rawTopBgms) {
+          final m = _asStringKeyedMap(item);
+          if (m != null) {
+            final track = YearlyBgmHighlight.fromMap(m);
+            if (track.previewUrl.isNotEmpty) topBgms.add(track);
+          }
+        }
+      }
       final supporterMap = _asStringKeyedMap(data[fieldBiggestSupporter]);
       final cheereeMap = _asStringKeyedMap(data[fieldTopCheeree]);
       final archMap = _asStringKeyedMap(data[fieldArchetype]);
 
       return YearlyReview(
+        schemaVersion: (data[fieldSchemaVersion] as num?)?.toInt() ?? 1,
         year: (data[fieldYear] as num?)?.toInt() ?? 2026,
         uid: data[fieldUid]?.toString() ?? '',
         username: data[fieldUsername]?.toString() ?? '',
@@ -540,6 +579,7 @@ class YearlyReview {
         legendPost: legendMap != null ? YearlyHighlightPost.fromMap(legendMap) : null,
         mosaicImageUrls: mosaicImageUrls,
         topBgm: bgmMap != null ? YearlyBgmHighlight.fromMap(bgmMap) : null,
+        topBgms: topBgms,
         totalVFireReceived: (data[fieldTotalVFireReceived] as num?)?.toInt() ?? 0,
         totalEmojiReceived: (data[fieldTotalEmojiReceived] as num?)?.toInt() ?? 0,
         totalVFireSent: (data[fieldTotalVFireSent] as num?)?.toInt() ?? 0,
@@ -573,6 +613,7 @@ class YearlyReview {
 
   /// ローカルキャッシュ（SharedPreferences）用の JSON Map へ変換する
   Map<String, dynamic> toJson() => {
+        fieldSchemaVersion: schemaVersion,
         fieldYear: year,
         fieldUid: uid,
         fieldUsername: username,
@@ -605,6 +646,7 @@ class YearlyReview {
         if (legendPost != null) fieldLegendPost: legendPost!.toJson(),
         fieldMosaicImageUrls: mosaicImageUrls,
         if (topBgm != null) fieldTopBgm: topBgm!.toJson(),
+        fieldTopBgms: topBgms.map((e) => e.toJson()).toList(),
         fieldTotalVFireReceived: totalVFireReceived,
         fieldTotalEmojiReceived: totalEmojiReceived,
         fieldTotalVFireSent: totalVFireSent,

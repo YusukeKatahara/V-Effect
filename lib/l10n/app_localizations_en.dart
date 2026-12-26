@@ -2846,22 +2846,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String vRewindHomeBannerTitle(int year) {
-    return 'Your $year Chronicle is ready!';
+    return 'Your MY V EFFECT $year is ready!';
   }
 
   @override
   String vRewindProfileBannerTitle(int year) {
-    return 'Replay your $year V-REWIND';
+    return 'Replay your MY V EFFECT $year';
   }
 
   @override
   String vRewindPreparing(int year) {
-    return 'Crafting your V-REWIND $year...';
+    return 'Crafting your MY V EFFECT $year...';
+  }
+
+  @override
+  String vRewindLoadingStep1(int year) {
+    return 'Gathering your $year memories...';
+  }
+
+  @override
+  String get vRewindLoadingStep2 => 'Counting every victory & streak...';
+
+  @override
+  String get vRewindLoadingStep3 =>
+      'Reliving the flames shared with friends...';
+
+  @override
+  String vRewindLoadingStep4(int year) {
+    return 'Crafting your $year archetype...';
   }
 
   @override
   String get vRewindLoadError =>
-      'We couldn\'t load your V-REWIND right now.\nPlease check your connection and try again.';
+      'We couldn\'t load your MY V EFFECT right now.\nPlease check your connection and try again.';
 
   @override
   String get vRewindRetry => 'Try Again';
@@ -2876,7 +2893,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String vRewindZeroDesc(int year) {
-    return 'You haven\'t posted in $year yet. Share just one proof photo today to unlock your V-REWIND $year.';
+    return 'You haven\'t posted in $year yet. Share just one proof photo today to unlock your MY V EFFECT $year.';
   }
 
   @override
@@ -3030,7 +3047,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get vRewindShareStudioTitle => 'V-REWIND Share Studio';
+  String get vRewindShareStudioTitle => 'MY V EFFECT Share Studio';
 
   @override
   String get vRewindCardSummary => 'Summary';
@@ -3046,6 +3063,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String vRewindSharePostText(int year, int count, String archetype) {
-    return 'My V EFFECT V-REWIND $year: $count victories stacked, Archetype: $archetype 🔥 #VEFFECT #VRewind$year';
+    return 'MY V EFFECT $year: $count victories stacked, Archetype: $archetype 🔥 #VEFFECT #MyVEffect$year';
   }
 }

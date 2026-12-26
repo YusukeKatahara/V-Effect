@@ -113,6 +113,9 @@ test("投稿1〜9件は mode='prologue' になりシークレット投稿の写�
   assert.strictEqual(res.legendPost.postId, "p3");
   assert.strictEqual(res.mosaicImageUrls.includes("https://example.com/secret.jpg"), false);
   assert.strictEqual(res.topBgm.title, "Lose Yourself");
+  assert.strictEqual(res.topBgms.length, 1);
+  assert.strictEqual(res.legendPost.bgmUrl, "https://example.com/preview.m4a");
+  assert.strictEqual(res.schemaVersion, 2);
 });
 
 test("10件以上のフル集計：仲間との絆・救済復活・アーキタイプ判定（IRON PHOENIX）が正確に機能する", () => {

@@ -7,6 +7,8 @@
 
 const DEFAULT_TZ_OFFSET_MINUTES = 9 * 60; // Asia/Tokyo (UTC+9)
 const MAX_MOSAIC_IMAGES = 12;
+const MAX_TOP_BGMS = 8;
+const YEARLY_REVIEW_SCHEMA_VERSION = 2;
 
 /**
  * Date または Firestore Timestamp / ISO文字列 / ミリ秒を Date に安全変換する
@@ -176,8 +178,10 @@ function buildHighlightPostSnapshot(post, tzOffsetMinutes) {
     reactionCount: Number(post.reactionCount) || 0,
     emojiCount: countEmojiReactions(post),
     topEmojis: emojiList.slice(0, 6),
+    bgmUrl: post.bgmUrl ? String(post.bgmUrl) : null,
     bgmTitle: post.bgmTitle ? String(post.bgmTitle) : null,
     bgmArtist: post.bgmArtist ? String(post.bgmArtist) : null,
+    bgmArtworkUrl: post.bgmArtworkUrl ? String(post.bgmArtworkUrl) : null,
   };
 }
 
@@ -601,9 +605,17 @@ function aggregateYearlyReviewData({
       sharePercent: Math.round((count / categorizedTotal) * 100),
     }));
 
-  // TOP BGM
+  // TOP BGM（使用回数順に最大8曲。同じプレビューURLの重複を排除）
   const topBgmList = [...bgmMap.values()].sort((a, b) => b.count - a.count);
-  const topBgm = topBgmList.length > 0 ? topBgmList[0] : null;
+  const topBgms = [];
+  const seenPreviewUrls = new Set();
+  for (const track of topBgmList) {
+    if (!track.previewUrl || seenPreviewUrls.has(track.previewUrl)) continue;
+    seenPreviewUrls.add(track.previewUrl);
+    topBgms.push(track);
+    if (topBgms.length >= MAX_TOP_BGMS) break;
+  }
+  const topBgm = topBgms.length > 0 ? topBgms[0] : null;
 
   // ── 代表写真選出（isSecret は完全除外）──
   const publicImagePosts = nonSecretPosts.filter(
@@ -754,6 +766,7 @@ function aggregateYearlyReviewData({
   }
 
   const baseStats = {
+    schemaVersion: YEARLY_REVIEW_SCHEMA_VERSION,
     year,
     uid,
     username: userData.displayName || userData.username || "",
@@ -788,6 +801,7 @@ function aggregateYearlyReviewData({
     legendPost: buildHighlightPostSnapshot(legendPostRaw, tzOffsetMinutes),
     mosaicImageUrls,
     topBgm,
+    topBgms,
     totalVFireReceived,
     totalEmojiReceived,
     totalVFireSent,
@@ -814,6 +828,7 @@ function aggregateYearlyReviewData({
 
 module.exports = {
   DEFAULT_TZ_OFFSET_MINUTES,
+  YEARLY_REVIEW_SCHEMA_VERSION,
   toDateSafe,
   formatLocalYmd,
   formatLocalHm,

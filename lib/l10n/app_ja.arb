@@ -1285,8 +1285,22 @@
       "year": { "type": "int" }
     }
   },
-  "vRewindPreparing": "V-REWIND {year} を紡いでいます...",
+  "vRewindPreparing": "MY V EFFECT {year} を紡いでいます...",
   "@vRewindPreparing": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindLoadingStep1": "{year}年の軌跡を集めています...",
+  "@vRewindLoadingStep1": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindLoadingStep2": "積み上げた勝利とストリークを計測中...",
+  "vRewindLoadingStep3": "仲間と灯し合った炎を振り返っています...",
+  "vRewindLoadingStep4": "{year}年のあなただけの称号を紡いでいます...",
+  "@vRewindLoadingStep4": {
     "placeholders": {
       "year": { "type": "int" }
     }
@@ -1300,7 +1314,7 @@
       "year": { "type": "int" }
     }
   },
-  "vRewindZeroDesc": "{year}年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの V-REWIND {year} が開放されます。",
+  "vRewindZeroDesc": "{year}年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの MY V EFFECT {year} が開放されます。",
   "@vRewindZeroDesc": {
     "placeholders": {
       "year": { "type": "int" }
@@ -1417,12 +1431,12 @@
       "count": { "type": "int" }
     }
   },
-  "vRewindShareStudioTitle": "V-REWIND シェアスタジオ",
+  "vRewindShareStudioTitle": "MY V EFFECT シェアスタジオ",
   "vRewindCardSummary": "総合カード",
   "vRewindCardVWall": "V-WALL",
   "vRewindCardBeforeAfter": "成長比較",
   "vRewindSavedToGallery": "画像を写真ライブラリに保存しました！✨",
-  "vRewindSharePostText": "V EFFECTのV-REWIND {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #VRewind{year}",
+  "vRewindSharePostText": "MY V EFFECT {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #MyVEffect{year}",
   "@vRewindSharePostText": {
     "placeholders": {
       "year": { "type": "int" },

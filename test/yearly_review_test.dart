@@ -1,7 +1,16 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:v_effect/l10n/app_localizations.dart';
 import 'package:v_effect/models/post.dart';
 import 'package:v_effect/models/yearly_review.dart';
+import 'package:v_effect/providers/dev_blog_provider.dart';
+import 'package:v_effect/providers/weekly_review_provider.dart';
 import 'package:v_effect/providers/yearly_review_provider.dart';
+import 'package:v_effect/widgets/home/announcement_area.dart';
+import 'package:v_effect/widgets/v_rewind_banner.dart';
+import 'package:v_effect/widgets/v_rewind_loading_view.dart';
 
 void main() {
   group('YearlyReview モデル & JSON ラウンドトリップ', () {
@@ -73,6 +82,20 @@ void main() {
           previewUrl: 'https://example.com/audio.m4a',
           count: 14,
         ),
+        topBgms: [
+          YearlyBgmHighlight(
+            title: 'Victory Anthem',
+            artist: 'Artist X',
+            previewUrl: 'https://example.com/audio.m4a',
+            count: 14,
+          ),
+          YearlyBgmHighlight(
+            title: 'Morning Spark',
+            artist: 'Artist Y',
+            previewUrl: 'https://example.com/audio2.m4a',
+            count: 8,
+          ),
+        ],
         totalVFireReceived: 1200,
         totalEmojiReceived: 88,
         totalVFireSent: 950,
@@ -115,6 +138,8 @@ void main() {
       expect(restored.topTasks.first.name, '朝ラン');
       expect(restored.biggestSupporter?.name, 'Yusuke');
       expect(restored.archetype.id, 'iron_phoenix');
+      expect(restored.effectiveBgmList.length, 2);
+      expect(restored.effectiveBgmList[1].title, 'Morning Spark');
       expect(restored.narrativeForLocale(true), '素晴らしい1年でした。');
       expect(restored.narrativeForLocale(false), 'What an incredible year.');
     });
@@ -192,6 +217,89 @@ void main() {
       expect(review.legendPost?.postId, 'pub_2');
       expect(review.mosaicImageUrls.contains('https://example.com/secret.jpg'), isFalse);
       expect(review.hasBeforeAfter, isTrue);
+    });
+  });
+
+  group('VRewindBanner & AnnouncementArea UI描画テスト', () {
+    testWidgets('enabled=true かつ未読時に AnnouncementArea に MY V EFFECT 2026 バナーが表示されタップ可能',
+        (tester) async {
+      int? openedYear;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            yearlyReviewConfigProvider.overrideWithValue(
+              const YearlyReviewConfig(enabled: true, year: 2026),
+            ),
+            isYearlyReviewReadProvider(2026).overrideWith((ref) async => false),
+            isWeeklyReviewReadProvider.overrideWith((ref) async => true),
+            hasUnreadBlogProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp(
+            locale: const Locale('ja'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [Locale('ja'), Locale('en')],
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  Positioned(
+                    top: 60,
+                    left: 12,
+                    right: 12,
+                    child: AnnouncementArea(
+                      onOpenWeeklyReview: () {},
+                      onOpenVRewind: (y) => openedYear = y,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(VRewindBanner), findsOneWidget);
+      expect(find.text('MY V EFFECT 2026'), findsOneWidget);
+
+      await tester.tap(find.byType(VRewindBanner));
+      await tester.pump();
+      expect(openedYear, 2026);
+    });
+
+    testWidgets('VRewindLoadingView がオーバーフローなく MY V EFFECT 2026 と進行メッセージを描画する',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('ja'),
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: [Locale('ja'), Locale('en')],
+          home: Scaffold(
+            body: VRewindLoadingView(year: 2026),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('MY V EFFECT'), findsOneWidget);
+      expect(find.text('2026'), findsOneWidget);
+      expect(find.text('2026年の軌跡を集めています...'), findsOneWidget);
+
+      // タイマー（VisibilityDetector の500msデバウンス含む）をクリーンに消化
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 600));
     });
   });
 }

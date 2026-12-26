@@ -50,12 +50,7 @@ class AnnouncementArea extends ConsumerWidget {
 
     if (isWeekend && !isWeeklyReviewRead) {
       banners.add(
-        SizedBox(
-          height: 76,
-          child: Center(
-            child: WeeklyReviewBanner(onTap: onOpenWeeklyReview),
-          ),
-        ),
+        WeeklyReviewBanner(onTap: onOpenWeeklyReview),
       );
     }
 

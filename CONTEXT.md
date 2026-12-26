@@ -7,14 +7,21 @@
 ## 🔄 Current Status (現在の状況)
 - **Phase:** Live in Production / Performance Optimization & Feature Enhancement
 - **⚠️ IMPORTANT:** このアプリは既にApp Storeにて正式リリース済み（本番運用中）です。未リリースの前提で回答・実装を行わないこと。
-- **Last Updated:** 2026-12-23
+- **Last Updated:** 2026-12-26
 - **Activeエージェント:** Antigravity
-- **Current Task:** Implement & Deploy V-REWIND 2026 Phase 1 (Year-in-Review Story Experience, 3-Tier Cache, Share Studio & Remote Config Gating — No Badge) (Completed)
-- **Action:** 年間振り返り機能「V-REWIND 2026」の Phase 1（バッジなし）を一気通貫で実装し、Firebase 本番環境（`firestore:rules`、`functions:getYearlyReview`、`functions:sendYearlyReviewNotification`、`remoteconfig`）へのデプロイを完了。Remote Config は本番の既存設定（`force_update_enabled: true`, `minimum_version: "1.11.1"` 等）と完全同期した上で `yearly_review_enabled: false` / `yearly_review_year: 2026` を安全に追加済み。`flutter analyze`（エラー・警告0件）、`flutter test`（全82件パス）、`cd functions && npm test`（全23件パス）の全成功を確認。
+- **Current Task:** Polish MY V EFFECT 2026 (Rename, Remote Config Reactive Sync, Per-Slide Multi-BGM, Hold/Toggle Pause & Cinematic Loading) (Completed)
+- **Action:** 年間振り返り機能の表示名を「MY V EFFECT 2026」へ統一し、実機検証フィードバックを全面反映。① `ForceUpdateService.configRevision` 監視とキャッシュ15分短縮により Release ビルド起動時の Remote Config 反映レースコンディションを根本解消（および週末 `WeeklyReviewBanner` 9px オーバーフロー修正）、② `SoundService` の排他BGMロック（`acquireBgmLock` / `releaseBgmLock`）で背面 `VisibilityDetector` による BGM 瞬断を解消、③ スライドごとに今年使用した思い出の BGM（最大8曲・殿堂入り投稿BGM優先）を切り替える `topBgms` / `schemaVersion: 2` へ拡張、④ 0ms反応の長押し停止＋右上 `⏸ / ▶` 一時停止トグルボタンを追加、⑤ 専用シネマティック・ローディング画面（`VRewindLoadingView`：ゴールド火の粉・二重軌道リング・4段階進行メッセージ・シマーバー）を実装。Remote Config（`yearly_review_enabled: true`）および Cloud Functions（`getYearlyReview` / `sendYearlyReviewNotification`）本番デプロイ済み、`flutter test` 全84件・`functions` テスト全23件パスを確認。
 
 ---
 
 ## 📝 Recent Changes (直近の変更内容)
+
+### 2026-12-26 (Antigravity)
+- **Polish MY V EFFECT 2026: Multi-BGM, Pause Controls, Cinematic Loading & Remote Config Fix (`force_update_service.dart`, `yearly_review_provider.dart`, `sound_service.dart`, `v_rewind_screen.dart`, `v_rewind_loading_view.dart`, `functions/yearly_review_helper.js`, `functions/index.js`, `remote_config.json`):**
+  - **ブランド表記統一 (`MY V EFFECT 2026`):** バナー・ストーリー画面・シェアカード・日英ローカライズ（ハッシュタグ `#MyVEffect2026`）・プッシュ通知・Gemini プロンプトの表示名をすべて `MY V EFFECT` に統一。
+  - **Remote Config 起動レースコンディション修正 & 公開ON:** `ForceUpdateService` に `configRevision` 通知を追加しキャッシュ間隔を 12時間 → 15分へ短縮。`yearlyReviewConfigProvider` が取得完了時に自動再評価されるよう改修。本番 Remote Config の `yearly_review_enabled` を `true` にしてデプロイ完了。あわせて `AnnouncementArea` の週末 `WeeklyReviewBanner` 9px 縦オーバーフローも解消。
+  - **BGM 排他ロック & スライド別複数曲切替:** `SoundService` に `acquireBgmLock` / `releaseBgmLock` と `keepIfSameUrl` を実装し、背面画面（`HomeScreen` の `VisibilityDetector` 等）の遅延 `stopBgm()` による瞬断を防止。バックエンド・モデルを `schemaVersion: 2`（`topBgms` 最大8曲＋代表投稿 `bgmUrl`）へ拡張し、スライドごとに今年使った思い出のBGMが切り替わる演出を実装（`getYearlyReview` / `sendYearlyReviewNotification` 本番デプロイ済み）。
+  - **操作性・シネマティックローディング強化:** `onTapDown` 0ms 反応の長押し停止＋右上 `⏸ / ▶` 手動一時停止ボタンを追加。専用ローディング画面 `VRewindLoadingView`（ゴールド火の粉パーティクル・二重回転軌道リング・4段階ライブ進行メッセージ・シマーバー）を新規実装。`flutter test` 全84件・`cd functions && npm test` 全23件のパスを確認。
 
 ### 2026-12-23 (Antigravity)
 - **Implement V-REWIND 2026 Phase 1: Year-in-Review Story Experience (`functions/yearly_review_helper.js`, `functions/index.js`, `firestore.rules`, `remote_config.json`, `lib/models/yearly_review.dart`, `lib/providers/yearly_review_provider.dart`, `lib/screens/v_rewind/*`, `lib/widgets/v_rewind_*`):**

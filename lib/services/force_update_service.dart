@@ -9,6 +9,10 @@ class ForceUpdateService {
 
   final FirebaseRemoteConfig _remoteConfig = FirebaseRemoteConfig.instance;
 
+  /// Remote Config の取得・有効化が完了するたびにインクリメントされる通知用カウンタ
+  /// （非同期フェッチ完了後に UI の Provider を確実に再評価させるために使用）
+  final ValueNotifier<int> configRevision = ValueNotifier<int>(0);
+
   bool _needsForceUpdate = false;
   String _forceUpdateMessage = '新しいバージョンが利用可能です。セキュリティ向上のため、アプリのアップデートをお願いいたします。';
 
@@ -30,13 +34,16 @@ class ForceUpdateService {
         'yearly_review_year': 2026,
       });
 
-      // 2. フェッチの実行（12時間のキャッシュ、デバッグ時はキャッシュを無効化）
+      // 2. フェッチの実行（本番は15分キャッシュ、デバッグ時はキャッシュ無効）
+      // 12時間キャッシュだとイベント解禁や緊急強制アップデートの反映が大幅に遅れるため15分に短縮
       await _remoteConfig.setConfigSettings(RemoteConfigSettings(
         fetchTimeout: const Duration(minutes: 1),
-        minimumFetchInterval: kDebugMode ? Duration.zero : const Duration(hours: 12),
+        minimumFetchInterval: kDebugMode ? Duration.zero : const Duration(minutes: 15),
       ));
 
       await _remoteConfig.fetchAndActivate();
+      // 取得完了を通知し、V-REWIND などの Remote Config 依存 UI を即座に再評価させる
+      configRevision.value++;
 
       // 3. パラメータの取得
       final minimumVersion = _remoteConfig.getString('minimum_version');

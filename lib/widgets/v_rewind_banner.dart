@@ -108,12 +108,12 @@ class _VRewindBannerState extends State<VRewindBanner>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'V-REWIND ${widget.year}',
+                          'MY V EFFECT ${widget.year}',
                           style: GoogleFonts.orbitron(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             color: AppColors.accentGold,
-                            letterSpacing: 1.6,
+                            letterSpacing: 1.4,
                           ),
                         ),
                         const SizedBox(height: 2),

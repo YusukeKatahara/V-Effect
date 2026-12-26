@@ -16,9 +16,9 @@ import '../../models/yearly_review.dart';
 import '../../providers/yearly_review_provider.dart';
 import '../../services/push_notification_service.dart';
 import '../../services/sound_service.dart';
-import '../../widgets/branded_loading.dart';
 import '../../widgets/v_flame_icon.dart';
 import '../../widgets/v_rewind_heatmap.dart';
+import '../../widgets/v_rewind_loading_view.dart';
 import 'v_rewind_share_screen.dart';
 
 /// ストーリー内の各スライド種別
@@ -50,13 +50,22 @@ class VRewindScreen extends ConsumerStatefulWidget {
 }
 
 class _VRewindScreenState extends ConsumerState<VRewindScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  static const String _bgmOwner = 'my_v_effect_rewind';
+
   List<_RewindSlideType> _slides = [];
   int _currentIndex = 0;
   bool _initializedForReview = false;
-  bool _isPaused = false;
-  bool _bgmStarted = false;
+  bool _isSystemPaused = false;
+  bool _isHoldPaused = false;
+  bool _isManuallyPaused = false;
+  DateTime? _tapDownAt;
   bool _isBgmMutedLocal = false;
+  YearlyReview? _currentReview;
+  YearlyBgmHighlight? _currentBgm;
+
+  bool get _isEffectivelyPaused =>
+      _isSystemPaused || _isHoldPaused || _isManuallyPaused;
 
   // 感謝送信済み状態（年間1回・SharedPreferences保持）
   bool _sentSupporterThanks = false;
@@ -76,7 +85,12 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _isBgmMutedLocal = SoundService.instance.isBgmMuted;
+
+    // 背面画面（HomeScreen の VisibilityDetector 等）からの遅延 stopBgm() で
+    // 音楽が一瞬で止められないよう、画面生成と同時に BGM 排他ロックを取得する
+    unawaited(SoundService.instance.acquireBgmLock(_bgmOwner));
 
     _progressController = AnimationController(
       vsync: this,
@@ -94,11 +108,35 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _pauseStory();
+      unawaited(SoundService.instance.stopBgm(owner: _bgmOwner));
+    } else if (state == AppLifecycleState.resumed) {
+      _resumeStory();
+      final bgmUrl = _currentBgm?.previewUrl;
+      if (bgmUrl != null &&
+          bgmUrl.isNotEmpty &&
+          !SoundService.instance.isBgmMuted) {
+        unawaited(
+          SoundService.instance.playBgm(
+            bgmUrl,
+            initialVolume: 0.7,
+            owner: _bgmOwner,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _progressController.dispose();
     _slideAnimController.dispose();
-    // 画面終了時にBGMを確実に停止
-    unawaited(SoundService.instance.stopBgm());
+    // 画面終了時に排他ロックを解放し、BGMを確実に停止
+    unawaited(SoundService.instance.releaseBgmLock(_bgmOwner));
     super.dispose();
   }
 
@@ -156,6 +194,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
 
     if (review.isZero) return;
 
+    _currentReview = review;
     _slides = _buildSlideSequence(review);
     _currentIndex = 0;
 
@@ -165,14 +204,103 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     unawaited(_loadThanksStatus(review));
     // 代表写真を事前キャッシュしてスライド遷移時のちらつきを防止
     _precacheStoryImages(review);
-    // 今年No.1 BGM があればフェードイン再生開始
-    final bgmUrl = review.topBgm?.previewUrl;
-    if (bgmUrl != null && bgmUrl.isNotEmpty && !_bgmStarted) {
-      _bgmStarted = true;
-      unawaited(SoundService.instance.playBgm(bgmUrl, initialVolume: 0.7));
-    }
 
     _startCurrentSlideAnimation();
+  }
+
+  /// 各スライドに最適な「今年使った思い出の曲」を割り当てる
+  ///
+  /// - 殿堂入り1枚スライドでは、その投稿に付いていた思い出のBGMを最優先
+  /// - それ以外のスライドでは、今年よく使った曲リスト（最大8曲）をスライドごとに切り替えて再生
+  /// - フィナーレは今年No.1のアンセムで締める（直前と同じ曲になる場合は別曲で変化を演出）
+  YearlyBgmHighlight? _resolveBgmForSlide(YearlyReview review, int slideIndex) {
+    final tracks = review.effectiveBgmList;
+    if (tracks.isEmpty &&
+        (review.legendPost?.bgmUrl == null || review.legendPost!.bgmUrl!.isEmpty)) {
+      return null;
+    }
+
+    final slide = _slides[slideIndex];
+
+    // 殿堂入りの1枚に専用BGMが付いていれば、その思い出の曲を最優先で再生
+    if (slide == _RewindSlideType.legend) {
+      final lp = review.legendPost;
+      if (lp != null && lp.bgmUrl != null && lp.bgmUrl!.isNotEmpty) {
+        return YearlyBgmHighlight(
+          title: lp.bgmTitle ?? '',
+          artist: lp.bgmArtist ?? '',
+          previewUrl: lp.bgmUrl!,
+          artworkUrl: lp.bgmArtworkUrl,
+          count: 1,
+        );
+      }
+    }
+
+    if (tracks.isEmpty) return null;
+    if (tracks.length == 1) return tracks.first;
+
+    // フィナーレは今年No.1曲で締めくくる（ただし直前スライドがNo.1曲だった場合は別曲を優先）
+    if (slide == _RewindSlideType.finale) {
+      final firstTrack = tracks.first;
+      if (_currentBgm?.previewUrl != firstTrack.previewUrl) {
+        return firstTrack;
+      }
+      return tracks.last;
+    }
+
+    // 成長比較スライドで最新投稿にBGMが付いており直前と違えばそれを優先
+    if (slide == _RewindSlideType.evolution) {
+      final latest = review.latestPost;
+      if (latest != null &&
+          latest.bgmUrl != null &&
+          latest.bgmUrl!.isNotEmpty &&
+          latest.bgmUrl != _currentBgm?.previewUrl) {
+        return YearlyBgmHighlight(
+          title: latest.bgmTitle ?? '',
+          artist: latest.bgmArtist ?? '',
+          previewUrl: latest.bgmUrl!,
+          artworkUrl: latest.bgmArtworkUrl,
+          count: 1,
+        );
+      }
+    }
+
+    // 通常スライド：使用回数順の曲リストをスライドごとに順番に切り替え
+    final candidate = tracks[slideIndex % tracks.length];
+    if (candidate.previewUrl == _currentBgm?.previewUrl) {
+      return tracks[(slideIndex + 1) % tracks.length];
+    }
+    return candidate;
+  }
+
+  /// 現在のスライドに割り当てられたBGMへシームレスに切り替える
+  Future<void> _switchBgmForCurrentSlide() async {
+    final review = _currentReview;
+    if (review == null || _slides.isEmpty) return;
+
+    final nextBgm = _resolveBgmForSlide(review, _currentIndex);
+    if (nextBgm == null || nextBgm.previewUrl.isEmpty) return;
+
+    final prevUrl = _currentBgm?.previewUrl;
+    if (mounted && prevUrl != nextBgm.previewUrl) {
+      setState(() {
+        _currentBgm = nextBgm;
+      });
+    } else {
+      _currentBgm = nextBgm;
+    }
+
+    await SoundService.instance.acquireBgmLock(_bgmOwner);
+    if (!mounted) return;
+    // すでに別のスライドへ進んでいたら古い切替は破棄
+    if (_currentBgm?.previewUrl != nextBgm.previewUrl) return;
+
+    await SoundService.instance.playBgm(
+      nextBgm.previewUrl,
+      initialVolume: 0.7,
+      owner: _bgmOwner,
+      keepIfSameUrl: true,
+    );
   }
 
   void _precacheStoryImages(YearlyReview review) {
@@ -214,6 +342,9 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     final slide = _slides[_currentIndex];
     _slideAnimController.forward(from: 0.0);
 
+    // スライドごとに割り当てられた今年使用のBGMへ切り替え
+    unawaited(_switchBgmForCurrentSlide());
+
     // スライド切替時の繊細な触覚演出
     if (slide == _RewindSlideType.finale) {
       HapticFeedback.heavyImpact();
@@ -223,7 +354,22 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     } else {
       HapticFeedback.lightImpact();
       _progressController.duration = _durationForSlide(slide);
-      _progressController.forward(from: 0.0);
+      _progressController.value = 0.0;
+      _syncProgressPlayback();
+    }
+  }
+
+  /// 一時停止状態（システム停止・長押し・手動一時停止ボタン）に応じて進行バーを制御する
+  void _syncProgressPlayback() {
+    if (_slides.isEmpty) return;
+    if (_slides[_currentIndex] == _RewindSlideType.finale) {
+      _progressController.stop();
+      return;
+    }
+    if (_isEffectivelyPaused) {
+      _progressController.stop();
+    } else {
+      _progressController.forward();
     }
   }
 
@@ -256,28 +402,78 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     if (_slides.isEmpty) return;
     HapticFeedback.mediumImpact();
     setState(() {
+      _isManuallyPaused = false;
       _currentIndex = 0;
     });
     _startCurrentSlideAnimation();
   }
 
   void _pauseStory() {
-    if (_isPaused) return;
-    _isPaused = true;
-    _progressController.stop();
+    if (_isSystemPaused) return;
+    _isSystemPaused = true;
+    _syncProgressPlayback();
   }
 
   void _resumeStory() {
-    if (!_isPaused) return;
-    _isPaused = false;
-    if (_slides.isNotEmpty && _slides[_currentIndex] != _RewindSlideType.finale) {
-      _progressController.forward();
+    if (!_isSystemPaused) return;
+    _isSystemPaused = false;
+    _syncProgressPlayback();
+  }
+
+  /// 右上の ⏸ / ▶ ボタンで、指を離したまま一時停止・再開を切り替える
+  void _toggleManualPause() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isManuallyPaused = !_isManuallyPaused;
+    });
+    _syncProgressPlayback();
+  }
+
+  /// 画面に触れた瞬間に 0ms で即座にプログレスバーを一時停止する（Instagramストーリーズ式）
+  void _handleStoryTapDown(TapDownDetails details) {
+    _tapDownAt = DateTime.now();
+    if (!_isHoldPaused) {
+      _isHoldPaused = true;
+      _syncProgressPlayback();
+    }
+  }
+
+  /// 指を離したとき：短いタップ（250ms未満）のみ前後へ遷移、長押しなら遷移せず再開する
+  void _handleStoryTapUp(TapUpDetails details, double screenWidth) {
+    final downAt = _tapDownAt;
+    _tapDownAt = null;
+    if (_isHoldPaused) {
+      _isHoldPaused = false;
+      _syncProgressPlayback();
+    }
+    if (downAt == null) return;
+
+    final elapsedMs = DateTime.now().difference(downAt).inMilliseconds;
+    // 250ms 以上押し続けていた場合は「長押しでじっくり閲覧」とみなし、スライドを送らず留まる
+    if (elapsedMs >= 250) {
+      return;
+    }
+
+    // 短いタップ：左28%で前へ、右72%で次へ
+    if (details.globalPosition.dx < screenWidth * 0.28) {
+      _previousSlide();
+    } else {
+      _advanceSlide();
+    }
+  }
+
+  /// ドラッグやボタンタップへ移行した場合はホールド停止を確実に解除する
+  void _handleStoryTapCancel() {
+    _tapDownAt = null;
+    if (_isHoldPaused) {
+      _isHoldPaused = false;
+      _syncProgressPlayback();
     }
   }
 
   Future<void> _toggleBgmMute(YearlyReview review) async {
-    final bgmUrl = review.topBgm?.previewUrl;
-    await SoundService.instance.toggleBgmMute(bgmUrl);
+    final bgmUrl = _currentBgm?.previewUrl ?? review.topBgm?.previewUrl;
+    await SoundService.instance.toggleBgmMute(bgmUrl, owner: _bgmOwner);
     if (mounted) {
       setState(() {
         _isBgmMutedLocal = SoundService.instance.isBgmMuted;
@@ -402,31 +598,9 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   Widget _buildLoadingState(AppLocalizations l10n) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(0, -0.2),
-          radius: 1.1,
-          colors: [Color(0xFF1C180E), _cinemaBg],
-        ),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const BrandedFullPageLoading(),
-            const SizedBox(height: 16),
-            Text(
-              l10n.vRewindPreparing(widget.year),
-              style: GoogleFonts.notoSansJp(
-                color: _cinemaSubtle,
-                fontSize: 13,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return VRewindLoadingView(
+      year: widget.year,
+      onClose: () => Navigator.pop(context),
     );
   }
 
@@ -504,12 +678,12 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
               const VFlameIcon(size: 64, glowRadius: 24),
               const SizedBox(height: 24),
               Text(
-                'V-REWIND ${widget.year}',
+                'MY V EFFECT ${widget.year}',
                 style: GoogleFonts.orbitron(
                   color: AppColors.accentGold,
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 3.0,
+                  letterSpacing: 2.4,
                 ),
               ),
               const SizedBox(height: 14),
@@ -567,12 +741,16 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     );
   }
 
-  /// ストーリーズ全画面シェル（プログレスバー・タップ遷移・長押し停止・下スワイプ終了）
+  /// ストーリーズ全画面シェル（プログレスバー・タップ遷移・長押し即停止・一時停止ボタン・下スワイプ終了）
   Widget _buildStoryShell(YearlyReview review, AppLocalizations l10n) {
     final currentSlide = _slides[_currentIndex];
+    final screenWidth = MediaQuery.sizeOf(context).width;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapDown: _handleStoryTapDown,
+      onTapUp: (details) => _handleStoryTapUp(details, screenWidth),
+      onTapCancel: _handleStoryTapCancel,
       onVerticalDragEnd: (details) {
         if ((details.primaryVelocity ?? 0) > 450) {
           Navigator.pop(context);
@@ -585,7 +763,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
         child: SafeArea(
           child: Stack(
             children: [
-              // 1. スライド本文
+              // 1. スライド本文（ボタン類はこの中で直接タップを受け、余白・テキストは親のGestureDetectorへ伝播）
               Positioned.fill(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 360),
@@ -598,41 +776,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                 ),
               ),
 
-              // 2. タップ領域オーバーレイ（上部のコントロール・下部のボタン領域を避ける）
-              Positioned(
-                top: 68,
-                left: 0,
-                right: 0,
-                bottom: currentSlide == _RewindSlideType.finale
-                    ? 176
-                    : (currentSlide == _RewindSlideType.bonds ? 156 : 24),
-                child: Row(
-                  children: [
-                    // 左側32%: 前のスライドへ戻る
-                    Expanded(
-                      flex: 32,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: _previousSlide,
-                        onLongPressStart: (_) => _pauseStory(),
-                        onLongPressEnd: (_) => _resumeStory(),
-                      ),
-                    ),
-                    // 右側68%: 次のスライドへ進む
-                    Expanded(
-                      flex: 68,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () => _advanceSlide(),
-                        onLongPressStart: (_) => _pauseStory(),
-                        onLongPressEnd: (_) => _resumeStory(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 3. 上部プログレスバー＆ヘッダーコントロール
+              // 2. 上部プログレスバー＆ヘッダーコントロール
               Positioned(
                 top: 8,
                 left: 14,
@@ -645,17 +789,17 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                     Row(
                       children: [
                         Text(
-                          'V-REWIND ${review.year}',
+                          'MY V EFFECT ${review.year}',
                           style: GoogleFonts.orbitron(
                             color: AppColors.accentGold,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 2.0,
+                            letterSpacing: 1.6,
                           ),
                         ),
                         const Spacer(),
-                        if (review.topBgm != null &&
-                            review.topBgm!.previewUrl.isNotEmpty) ...[
+                        if ((_currentBgm ?? review.topBgm) != null &&
+                            (_currentBgm ?? review.topBgm)!.previewUrl.isNotEmpty) ...[
                           GestureDetector(
                             onTap: () => _toggleBgmMute(review),
                             child: Container(
@@ -682,19 +826,57 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                                   ),
                                   const SizedBox(width: 4),
                                   ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 110),
-                                    child: Text(
-                                      review.topBgm!.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.notoSansJp(
-                                        color: _cinemaWhite,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
+                                    constraints: const BoxConstraints(maxWidth: 96),
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 280),
+                                      child: Text(
+                                        (_currentBgm ?? review.topBgm)!.title,
+                                        key: ValueKey(
+                                          (_currentBgm ?? review.topBgm)!.previewUrl,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.notoSansJp(
+                                          color: _cinemaWhite,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        // 一時停止 / 再生トグルボタン（最終スライド以外で表示）
+                        if (currentSlide != _RewindSlideType.finale) ...[
+                          GestureDetector(
+                            onTap: _toggleManualPause,
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: _isManuallyPaused
+                                    ? AppColors.accentGold.withValues(alpha: 0.25)
+                                    : Colors.white.withValues(alpha: 0.1),
+                                shape: BoxShape.circle,
+                                border: _isManuallyPaused
+                                    ? Border.all(
+                                        color: AppColors.accentGold,
+                                        width: 1.2,
+                                      )
+                                    : null,
+                              ),
+                              child: Icon(
+                                _isManuallyPaused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                color: _isManuallyPaused
+                                    ? AppColors.accentGold
+                                    : _cinemaWhite,
+                                size: 18,
                               ),
                             ),
                           ),

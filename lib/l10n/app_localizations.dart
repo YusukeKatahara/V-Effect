@@ -5267,8 +5267,32 @@ abstract class AppLocalizations {
   /// No description provided for @vRewindPreparing.
   ///
   /// In ja, this message translates to:
-  /// **'V-REWIND {year} を紡いでいます...'**
+  /// **'MY V EFFECT {year} を紡いでいます...'**
   String vRewindPreparing(int year);
+
+  /// No description provided for @vRewindLoadingStep1.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年の軌跡を集めています...'**
+  String vRewindLoadingStep1(int year);
+
+  /// No description provided for @vRewindLoadingStep2.
+  ///
+  /// In ja, this message translates to:
+  /// **'積み上げた勝利とストリークを計測中...'**
+  String get vRewindLoadingStep2;
+
+  /// No description provided for @vRewindLoadingStep3.
+  ///
+  /// In ja, this message translates to:
+  /// **'仲間と灯し合った炎を振り返っています...'**
+  String get vRewindLoadingStep3;
+
+  /// No description provided for @vRewindLoadingStep4.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年のあなただけの称号を紡いでいます...'**
+  String vRewindLoadingStep4(int year);
 
   /// No description provided for @vRewindLoadError.
   ///
@@ -5297,7 +5321,7 @@ abstract class AppLocalizations {
   /// No description provided for @vRewindZeroDesc.
   ///
   /// In ja, this message translates to:
-  /// **'{year}年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの V-REWIND {year} が開放されます。'**
+  /// **'{year}年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの MY V EFFECT {year} が開放されます。'**
   String vRewindZeroDesc(int year);
 
   /// No description provided for @vRewindZeroCta.
@@ -5543,7 +5567,7 @@ abstract class AppLocalizations {
   /// No description provided for @vRewindShareStudioTitle.
   ///
   /// In ja, this message translates to:
-  /// **'V-REWIND シェアスタジオ'**
+  /// **'MY V EFFECT シェアスタジオ'**
   String get vRewindShareStudioTitle;
 
   /// No description provided for @vRewindCardSummary.
@@ -5573,7 +5597,7 @@ abstract class AppLocalizations {
   /// No description provided for @vRewindSharePostText.
   ///
   /// In ja, this message translates to:
-  /// **'V EFFECTのV-REWIND {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #VRewind{year}'**
+  /// **'MY V EFFECT {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #MyVEffect{year}'**
   String vRewindSharePostText(int year, int count, String archetype);
 }
 

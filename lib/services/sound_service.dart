@@ -54,6 +54,50 @@ class SoundService {
   int _bgmSessionId = 0;
   bool _isBgmPlaying = false;
   bool get isBgmPlaying => _isBgmPlaying;
+  String? _currentBgmUrl;
+  String? get currentBgmUrl => _currentBgmUrl;
+
+  /// 全画面モーダル（MY V EFFECT 等）が BGM を占有している間のオーナーID。
+  /// 設定されている間は、背面画面（HomeScreen の VisibilityDetector 等）からの
+  /// 遅延 stopBgm / playBgm 割り込みをすべてブロックします。
+  String? _exclusiveBgmOwner;
+  Future<void>? _pendingLockStop;
+
+  /// テスト・デバッグ確認用：現在の排他BGMオーナー
+  String? get exclusiveBgmOwner => _exclusiveBgmOwner;
+
+  /// 指定オーナーに BGM の排他制御権を付与し、既存BGMを安全に停止します
+  Future<void> acquireBgmLock(String owner) async {
+    if (_exclusiveBgmOwner == owner) {
+      // すでに同オーナーでロック中の場合、初回停止処理が進行中なら完了まで待機する
+      await _pendingLockStop;
+      return;
+    }
+    // await の前に同期的にロックを握ることで、直後の背面画面からの割り込みを即座に遮断する
+    _exclusiveBgmOwner = owner;
+    final stopFuture = _forceStopBgmInternal();
+    _pendingLockStop = stopFuture;
+    try {
+      await stopFuture;
+    } finally {
+      if (_pendingLockStop == stopFuture) {
+        _pendingLockStop = null;
+      }
+    }
+  }
+
+  /// 指定オーナーの排他制御権を解放し、BGMを停止します
+  Future<void> releaseBgmLock(String owner) async {
+    if (_exclusiveBgmOwner == owner) {
+      _exclusiveBgmOwner = null;
+      _pendingLockStop = null;
+      await _forceStopBgmInternal();
+    }
+  }
+
+  bool _isBlockedByLock(String? owner) {
+    return _exclusiveBgmOwner != null && owner != _exclusiveBgmOwner;
+  }
 
   /// BGM再生時にオーディオセッションを playback に変更し、マナーモードを上書きする
   Future<void> _setPlaybackSession() async {
@@ -124,7 +168,24 @@ class SoundService {
   /// 投稿のBGMを再生（初回のみゆっくりフェードイン、以降は即座に再生）
   /// [userExplicitAction] が true の場合、ユーザーが明示的にミュート解除したと見なし、マナーモードを上書き（playback）して音を鳴らします。
   /// それ以外（自動再生）の場合はマナーモードに従います（ambient）。
-  Future<void> playBgm(String url, {bool userExplicitAction = false, double initialVolume = 1.0}) async {
+  /// [owner] 排他ロック取得中の画面からは自身のオーナーIDを渡します。
+  /// [keepIfSameUrl] true の場合、同じURLがすでに再生中なら途切れさせずにそのまま流し続けます。
+  Future<void> playBgm(
+    String url, {
+    bool userExplicitAction = false,
+    double initialVolume = 1.0,
+    String? owner,
+    bool keepIfSameUrl = false,
+  }) async {
+    if (_isBlockedByLock(owner)) {
+      debugPrint('[SoundService] playBgm blocked by exclusive owner: $_exclusiveBgmOwner (caller: $owner)');
+      return;
+    }
+
+    if (keepIfSameUrl && _isBgmPlaying && _currentBgmUrl == url && !_isBgmMuted) {
+      return;
+    }
+
     _fadeTimer?.cancel();
     _fadeTimer = null;
     
@@ -135,8 +196,11 @@ class SoundService {
 
     final int sessionId = ++_bgmSessionId;
     _isBgmPlaying = true;
+    _currentBgmUrl = url;
 
     try {
+      await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
+
       if (_bgmPlayer.state == PlayerState.playing) {
         await _bgmPlayer.stop();
       }
@@ -208,10 +272,20 @@ class SoundService {
     }
   }
 
-  /// BGMの停止
-  Future<void> stopBgm() async {
+  /// BGMの停止（排他ロック中は他画面からの割り込み停止を無視します）
+  Future<void> stopBgm({String? owner}) async {
+    if (_isBlockedByLock(owner)) {
+      debugPrint('[SoundService] stopBgm blocked by exclusive owner: $_exclusiveBgmOwner (caller: $owner)');
+      return;
+    }
+    await _forceStopBgmInternal();
+  }
+
+  /// 内部用：ロックチェックを行わずに確実にBGMを停止する
+  Future<void> _forceStopBgmInternal() async {
     _bgmSessionId++;
     _isBgmPlaying = false;
+    _currentBgmUrl = null;
     _fadeTimer?.cancel();
     _fadeTimer = null;
     try {
@@ -226,7 +300,8 @@ class SoundService {
 
 
   /// 現在再生中のBGMの音量を変更します (0.0 〜 1.0)
-  Future<void> setBgmVolume(double volume) async {
+  Future<void> setBgmVolume(double volume, {String? owner}) async {
+    if (_isBlockedByLock(owner)) return;
     try {
       await _bgmPlayer.setVolume(volume.clamp(0.0, 1.0));
     } catch (e) {
@@ -235,14 +310,15 @@ class SoundService {
   }
 
   /// BGMミュートの切り替え
-  Future<void> toggleBgmMute(String? currentPlayingUrl) async {
+  Future<void> toggleBgmMute(String? currentPlayingUrl, {String? owner}) async {
+    if (_isBlockedByLock(owner)) return;
     _isBgmMuted = !_isBgmMuted;
 
     if (_isBgmMuted) {
-      await stopBgm();
+      await stopBgm(owner: owner);
     } else if (currentPlayingUrl != null) {
       // ミュート解除時、現在のURLがあれば再生開始（ユーザーの明示的な操作なので強制再生）
-      await playBgm(currentPlayingUrl, userExplicitAction: true);
+      await playBgm(currentPlayingUrl, userExplicitAction: true, owner: owner);
     }
   }
 

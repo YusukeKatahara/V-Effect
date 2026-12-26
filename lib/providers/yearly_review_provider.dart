@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/post.dart';
 import '../models/yearly_review.dart';
+import '../services/force_update_service.dart';
 import '../services/post_service.dart';
 
 /// V-REWIND の公開設定（Firebase Remote Config で無審査制御）
@@ -24,12 +25,28 @@ class YearlyReviewConfig {
 ///
 /// 本番（Release）では Remote Config の `yearly_review_enabled == true` のときだけ表示されます。
 /// デバッグビルド（開発テスト中）では動作確認しやすいよう常に有効として扱います。
+/// `ForceUpdateService.instance.configRevision` を監視しているため、
+/// アプリ起動直後に非同期で Remote Config の取得が完了した瞬間に UI が自動で再描画されます。
 final yearlyReviewConfigProvider = Provider<YearlyReviewConfig>((ref) {
+  void onRemoteConfigUpdated() {
+    ref.invalidateSelf();
+  }
+
+  final revisionNotifier = ForceUpdateService.instance.configRevision;
+  revisionNotifier.addListener(onRemoteConfigUpdated);
+  ref.onDispose(() {
+    revisionNotifier.removeListener(onRemoteConfigUpdated);
+  });
+
   try {
     final rc = FirebaseRemoteConfig.instance;
     final remoteEnabled = rc.getBool('yearly_review_enabled');
     final rawYear = rc.getInt('yearly_review_year');
     final year = (rawYear >= 2024 && rawYear <= 2035) ? rawYear : 2026;
+    debugPrint(
+      '[V-REWIND] Config evaluated (rev=${revisionNotifier.value}): '
+      'kDebugMode=$kDebugMode, remoteEnabled=$remoteEnabled, year=$year',
+    );
     return YearlyReviewConfig(
       enabled: kDebugMode ? true : remoteEnabled,
       year: year,
@@ -79,10 +96,12 @@ final yearlyReviewProvider =
     final cachedStr = prefs.getString(localCacheKey);
     if (cachedStr != null && cachedStr.isNotEmpty) {
       final cached = YearlyReview.fromJsonString(cachedStr);
-      final isFreshEnough = cached.isFinalized ||
-          (!isAfterYearEnd &&
-              now.millisecondsSinceEpoch - cached.generatedAtMs <
-                  const Duration(hours: 6).inMilliseconds);
+      final isSchemaLatest = cached.schemaVersion >= YearlyReview.currentSchemaVersion;
+      final isFreshEnough = isSchemaLatest &&
+          (cached.isFinalized ||
+              (!isAfterYearEnd &&
+                  now.millisecondsSinceEpoch - cached.generatedAtMs <
+                      const Duration(hours: 6).inMilliseconds));
       if (cached.uid == uid && cached.year == year && isFreshEnough) {
         return cached;
       }
@@ -103,7 +122,9 @@ final yearlyReviewProvider =
     if (docSnap.exists && docSnap.data() != null) {
       final fromFirestore = YearlyReview.fromMap(docSnap.data()!);
       final needsFinalization = !fromFirestore.isFinalized && isAfterYearEnd;
-      if (!needsFinalization) {
+      final needsSchemaUpgrade =
+          fromFirestore.schemaVersion < YearlyReview.currentSchemaVersion;
+      if (!needsFinalization && !needsSchemaUpgrade) {
         await prefs.setString(localCacheKey, fromFirestore.toJsonString());
         return fromFirestore;
       }
@@ -320,8 +341,10 @@ YearlyReview aggregatePostsLocallyForFallback({
       reactionCount: p.reactionCount,
       emojiCount: p.userReactions.values.where((v) => v != '🔥').length,
       topEmojis: p.userReactions.values.where((v) => v != '🔥').toSet().take(6).toList(),
+      bgmUrl: p.bgmUrl,
       bgmTitle: p.bgmTitle,
       bgmArtist: p.bgmArtist,
+      bgmArtworkUrl: p.bgmArtworkUrl,
     );
   }
 
@@ -365,7 +388,15 @@ YearlyReview aggregatePostsLocallyForFallback({
       .toList();
 
   final sortedBgms = bgmCounts.values.toList()..sort((a, b) => b.count.compareTo(a.count));
-  final topBgm = sortedBgms.isNotEmpty ? sortedBgms.first : null;
+  final topBgms = <YearlyBgmHighlight>[];
+  final seenBgmUrls = <String>{};
+  for (final track in sortedBgms) {
+    if (track.previewUrl.isEmpty || seenBgmUrls.contains(track.previewUrl)) continue;
+    seenBgmUrls.add(track.previewUrl);
+    topBgms.add(track);
+    if (topBgms.length >= 8) break;
+  }
+  final topBgm = topBgms.isNotEmpty ? topBgms.first : null;
 
   final archetype = totalPosts < 10
       ? const YearlyArchetype(
@@ -400,6 +431,7 @@ YearlyReview aggregatePostsLocallyForFallback({
       : 'Across ${heatmapDates.length} days and $totalPosts victories in $year, you proved that small daily promises build unstoppable momentum.';
 
   return YearlyReview(
+    schemaVersion: YearlyReview.currentSchemaVersion,
     year: year,
     uid: uid,
     username: username,
@@ -427,6 +459,7 @@ YearlyReview aggregatePostsLocallyForFallback({
     legendPost: toHighlight(legendRaw),
     mosaicImageUrls: mosaicImageUrls,
     topBgm: topBgm,
+    topBgms: topBgms,
     totalVFireReceived: totalVFireReceived,
     totalEmojiReceived: totalEmojiReceived,
     archetype: archetype,

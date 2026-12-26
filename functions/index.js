@@ -26,6 +26,7 @@ const {
 } = require("./instant_post_helper");
 const {
   DEFAULT_TZ_OFFSET_MINUTES: YEARLY_DEFAULT_TZ_OFFSET,
+  YEARLY_REVIEW_SCHEMA_VERSION,
   isYearFinalized,
   aggregateYearlyReviewData,
 } = require("./yearly_review_helper");
@@ -3475,11 +3476,15 @@ exports.getYearlyReview = onCall(
       const cached = cacheSnap.data() || {};
       const alreadyFinalized = cached.isFinalized === true;
       const needsFinalizationUpgrade = !alreadyFinalized && finalizedNow;
+      const needsSchemaUpgrade = (Number(cached.schemaVersion) || 1) < YEARLY_REVIEW_SCHEMA_VERSION;
       const generatedAtMs = cached.generatedAtMs || 0;
       const recentlyGenerated = nowUtc.getTime() - generatedAtMs < 30 * 60 * 1000;
 
-      // 確定済み または 確定昇格不要かつ（強制更新なし or 30分以内の再実行）なら即返却
-      if (alreadyFinalized || (!needsFinalizationUpgrade && (!forceRefresh || recentlyGenerated))) {
+      // 最新スキーマかつ確定済み、または昇格不要かつ（強制更新なし or 30分以内）なら即返却
+      if (
+        !needsSchemaUpgrade &&
+        (alreadyFinalized || (!needsFinalizationUpgrade && (!forceRefresh || recentlyGenerated)))
+      ) {
         return {
           ...cached,
           fromCache: true,
@@ -3564,7 +3569,7 @@ exports.getYearlyReview = onCall(
           lateNight: "深夜 (0:00〜5:00)",
         };
 
-        const prompt = `あなたは習慣化SNSアプリ「V EFFECT」の年間振り返り「V-REWIND ${year}」の専属ナレーターです。
+        const prompt = `あなたは習慣化SNSアプリ「V EFFECT」の年間振り返り「MY V EFFECT ${year}」の専属ナレーターです。
 以下のユーザーの${year}年の実際の努力データをもとに、映画のエンドロールのように胸が熱くなり、自分の1年を誇らしく思える短い総評と、${year + 1}年のワンテーマを日本語・英語の両方で生成してください。
 
 【ユーザーの${year}年データ】
@@ -3700,8 +3705,8 @@ exports.sendYearlyReviewNotification = onCall(
           if (!snap.exists) return Promise.resolve();
           const isEn = snap.data()?.language === "en";
           const title = isEn
-            ? `✨ Your V-REWIND ${year} is ready!`
-            : `✨ V-REWIND ${year} が届きました！`;
+            ? `✨ Your MY V EFFECT ${year} is ready!`
+            : `✨ MY V EFFECT ${year} が届きました！`;
           const body = isEn
             ? `Relive your ${year} victories, top hero tasks, and the bonds that fueled your flame 🔥`
             : `${year}年の努力の軌跡と仲間との絆を振り返ろう 🔥`;

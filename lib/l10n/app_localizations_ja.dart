@@ -2778,7 +2778,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String vRewindPreparing(int year) {
-    return 'V-REWIND $year を紡いでいます...';
+    return 'MY V EFFECT $year を紡いでいます...';
+  }
+
+  @override
+  String vRewindLoadingStep1(int year) {
+    return '$year年の軌跡を集めています...';
+  }
+
+  @override
+  String get vRewindLoadingStep2 => '積み上げた勝利とストリークを計測中...';
+
+  @override
+  String get vRewindLoadingStep3 => '仲間と灯し合った炎を振り返っています...';
+
+  @override
+  String vRewindLoadingStep4(int year) {
+    return '$year年のあなただけの称号を紡いでいます...';
   }
 
   @override
@@ -2798,7 +2814,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String vRewindZeroDesc(int year) {
-    return '$year年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの V-REWIND $year が開放されます。';
+    return '$year年の投稿がまだありません。今日たった1枚、努力の証拠を残すだけで、あなたの MY V EFFECT $year が開放されます。';
   }
 
   @override
@@ -2950,7 +2966,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get vRewindShareStudioTitle => 'V-REWIND シェアスタジオ';
+  String get vRewindShareStudioTitle => 'MY V EFFECT シェアスタジオ';
 
   @override
   String get vRewindCardSummary => '総合カード';
@@ -2966,6 +2982,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String vRewindSharePostText(int year, int count, String archetype) {
-    return 'V EFFECTのV-REWIND $year！今年は計$count回の勝利を積み上げ、称号は「$archetype」でした🔥 #VEFFECT #VRewind$year';
+    return 'MY V EFFECT $year！今年は計$count回の勝利を積み上げ、称号は「$archetype」でした🔥 #VEFFECT #MyVEffect$year';
   }
 }

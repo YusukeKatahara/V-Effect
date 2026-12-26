@@ -20,7 +20,7 @@
     },
     "yearly_review_enabled": {
       "defaultValue": {
-        "value": "false"
+        "value": "true"
       },
       "valueType": "BOOLEAN"
     },
