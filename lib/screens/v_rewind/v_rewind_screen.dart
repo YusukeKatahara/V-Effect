@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -19,7 +20,15 @@ import '../../services/sound_service.dart';
 import '../../widgets/v_flame_icon.dart';
 import '../../widgets/v_rewind_heatmap.dart';
 import '../../widgets/v_rewind_loading_view.dart';
+import '../home/components/dopamine_emoji_explosion_layer.dart';
 import 'v_rewind_share_screen.dart';
+import 'widgets/v_rewind_ambient_backdrop.dart';
+import 'widgets/v_rewind_audio_pill.dart';
+import 'widgets/v_rewind_chapter_sheet.dart';
+import 'widgets/v_rewind_collectible_card.dart';
+import 'widgets/v_rewind_flashback_slide.dart';
+import 'widgets/v_rewind_ignite_ritual.dart';
+import 'widgets/v_rewind_task_quiz_card.dart';
 
 /// ストーリー内の各スライド種別
 enum _RewindSlideType {
@@ -27,16 +36,22 @@ enum _RewindSlideType {
   volume,
   rhythm,
   heroTasks,
+  flashback,
   evolution,
   legend,
   bonds,
   finale,
 }
 
-/// V-REWIND（年間振り返り）全画面ストーリーズ体験画面
+/// MY V EFFECT（年間振り返り）全画面参加型シネマ・ストーリーズ体験画面
 ///
-/// Spotify Wrapped / Instagram ストーリーズ風のタップ進行UIで、
-/// 1年間の努力の軌跡・写真・BGM・仲間との絆・AI総評を映画のように振り返ります。
+/// Phase 2 アップグレードにより、以下の体験を統合しています：
+/// - 常時呼吸するゴールド火の粉環境背景＆ライブ音波イコライザー付きBGMピル
+/// - チャプター一覧からの非線形ジャンプ
+/// - 相棒タスク予想クイズ（Hero Tasks 冒頭）＆前半→後半の進化ストーリー
+/// - 1年間の証拠写真を映画のように駆け抜ける「THE FLASHBACK REEL」
+/// - 仲間からの称賛絵文字パレット（タップで画面全体に絵文字爆発）
+/// - 長押し点火儀式「HOLD TO IGNITE」→ 3Dチルト＆ゴールド・フォイル称号カード
 class VRewindScreen extends ConsumerStatefulWidget {
   final int year;
 
@@ -63,24 +78,55 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   bool _isBgmMutedLocal = false;
   YearlyReview? _currentReview;
   YearlyBgmHighlight? _currentBgm;
+  Timer? _bgmDebounceTimer;
 
-  bool get _isEffectivelyPaused =>
-      _isSystemPaused || _isHoldPaused || _isManuallyPaused;
+  // 参加型インタラクション状態
+  bool _quizResolved = false;
+  bool? _quizWasHit;
+  bool _finaleIgnited = false;
+  bool _showIgniteFlash = false;
 
   // 感謝送信済み状態（年間1回・SharedPreferences保持）
   bool _sentSupporterThanks = false;
   bool _sentCheereeThanks = false;
 
+  // 称賛絵文字・点火祝福用の全画面爆発エフェクトキー
+  final GlobalKey<DopamineEmojiExplosionLayerState> _emojiExplosionKey =
+      GlobalKey<DopamineEmojiExplosionLayerState>();
+
   // スライド自動進行用コントローラー
   late final AnimationController _progressController;
-  // 各スライド内の登場演出（カウントアップ・ヒートマップ点灯・3D反転）用
+  // 各スライド内の登場演出（カウントアップ・ヒートマップ点灯等）用
   late final AnimationController _slideAnimController;
+  // アンセム曲ジャケットのレコード盤回転用
+  late final AnimationController _vinylSpinController;
 
   // シネマティック固定カラー（写真とゴールドが最も美しく映える漆黒空間）
   static const Color _cinemaBg = Color(0xFF060606);
   static const Color _cinemaSurface = Color(0xFF141414);
   static const Color _cinemaWhite = Color(0xFFFFFFFF);
   static const Color _cinemaSubtle = Color(0xFFA6A6A6);
+
+  /// クイズ回答待ちや点火儀式待ちのインタラクティブ待機中か
+  bool get _isAwaitingInteraction {
+    if (_slides.isEmpty) return false;
+    final slide = _slides[_currentIndex];
+    if (slide == _RewindSlideType.heroTasks &&
+        (_currentReview?.hasTaskQuiz ?? false) &&
+        !_quizResolved) {
+      return true;
+    }
+    if (slide == _RewindSlideType.finale) {
+      return true;
+    }
+    return false;
+  }
+
+  bool get _isEffectivelyPaused =>
+      _isSystemPaused ||
+      _isHoldPaused ||
+      _isManuallyPaused ||
+      _isAwaitingInteraction;
 
   @override
   void initState() {
@@ -105,6 +151,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
+
+    _vinylSpinController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 10),
+    )..repeat();
   }
 
   @override
@@ -124,6 +175,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
             bgmUrl,
             initialVolume: 0.7,
             owner: _bgmOwner,
+            smoothFadeIn: true,
           ),
         );
       }
@@ -132,9 +184,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
 
   @override
   void dispose() {
+    _bgmDebounceTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _progressController.dispose();
     _slideAnimController.dispose();
+    _vinylSpinController.dispose();
     // 画面終了時に排他ロックを解放し、BGMを確実に停止
     unawaited(SoundService.instance.releaseBgmLock(_bgmOwner));
     super.dispose();
@@ -147,11 +201,14 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       _RewindSlideType.volume,
     ];
 
-    if (!review.isPrologue && review.peakMonth > 0) {
+    if ((!review.isPrologue && review.peakMonth > 0) || review.hasSoundtrack) {
       seq.add(_RewindSlideType.rhythm);
     }
     if (review.topTasks.isNotEmpty) {
       seq.add(_RewindSlideType.heroTasks);
+    }
+    if (review.hasFlashbackReel) {
+      seq.add(_RewindSlideType.flashback);
     }
     if (review.hasBeforeAfter) {
       seq.add(_RewindSlideType.evolution);
@@ -170,19 +227,23 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   Duration _durationForSlide(_RewindSlideType type) {
     switch (type) {
       case _RewindSlideType.opening:
-        return const Duration(milliseconds: 5200);
+        return const Duration(milliseconds: 5600);
       case _RewindSlideType.volume:
         return const Duration(milliseconds: 7000);
       case _RewindSlideType.rhythm:
-        return const Duration(milliseconds: 6500);
+        return const Duration(milliseconds: 7500);
       case _RewindSlideType.heroTasks:
-        return const Duration(milliseconds: 6500);
+        return const Duration(milliseconds: 7000);
+      case _RewindSlideType.flashback:
+        final count = _currentReview?.effectiveFlashbackPhotos.length ?? 6;
+        final ms = (count * 460 + 3800).clamp(7200, 14500);
+        return Duration(milliseconds: ms);
       case _RewindSlideType.evolution:
         return const Duration(milliseconds: 7000);
       case _RewindSlideType.legend:
-        return const Duration(milliseconds: 6500);
+        return const Duration(milliseconds: 6800);
       case _RewindSlideType.bonds:
-        return const Duration(milliseconds: 8000);
+        return const Duration(milliseconds: 8500);
       case _RewindSlideType.finale:
         return const Duration(seconds: 60);
     }
@@ -209,14 +270,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   /// 各スライドに最適な「今年使った思い出の曲」を割り当てる
-  ///
-  /// - 殿堂入り1枚スライドでは、その投稿に付いていた思い出のBGMを最優先
-  /// - それ以外のスライドでは、今年よく使った曲リスト（最大8曲）をスライドごとに切り替えて再生
-  /// - フィナーレは今年No.1のアンセムで締める（直前と同じ曲になる場合は別曲で変化を演出）
   YearlyBgmHighlight? _resolveBgmForSlide(YearlyReview review, int slideIndex) {
     final tracks = review.effectiveBgmList;
     if (tracks.isEmpty &&
-        (review.legendPost?.bgmUrl == null || review.legendPost!.bgmUrl!.isEmpty)) {
+        (review.legendPost?.bgmUrl == null ||
+            review.legendPost!.bgmUrl!.isEmpty)) {
       return null;
     }
 
@@ -239,10 +297,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     if (tracks.isEmpty) return null;
     if (tracks.length == 1) return tracks.first;
 
-    // フィナーレは今年No.1曲で締めくくる（ただし直前スライドがNo.1曲だった場合は別曲を優先）
-    if (slide == _RewindSlideType.finale) {
+    // リズム＆アンセム章・フィナーレは今年No.1アンセム曲を優先
+    if (slide == _RewindSlideType.rhythm || slide == _RewindSlideType.finale) {
       final firstTrack = tracks.first;
-      if (_currentBgm?.previewUrl != firstTrack.previewUrl) {
+      if (_currentBgm?.previewUrl != firstTrack.previewUrl ||
+          slide == _RewindSlideType.rhythm) {
         return firstTrack;
       }
       return tracks.last;
@@ -273,7 +332,16 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     return candidate;
   }
 
-  /// 現在のスライドに割り当てられたBGMへシームレスに切り替える
+  /// 連打タップ時の音切れを防ぐ 160ms デバウンス＋滑らかフェードイン切替
+  void _scheduleBgmForCurrentSlide() {
+    _bgmDebounceTimer?.cancel();
+    _bgmDebounceTimer = Timer(const Duration(milliseconds: 160), () {
+      if (mounted) {
+        unawaited(_switchBgmForCurrentSlide());
+      }
+    });
+  }
+
   Future<void> _switchBgmForCurrentSlide() async {
     final review = _currentReview;
     if (review == null || _slides.isEmpty) return;
@@ -292,7 +360,6 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
 
     await SoundService.instance.acquireBgmLock(_bgmOwner);
     if (!mounted) return;
-    // すでに別のスライドへ進んでいたら古い切替は破棄
     if (_currentBgm?.previewUrl != nextBgm.previewUrl) return;
 
     await SoundService.instance.playBgm(
@@ -300,20 +367,26 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       initialVolume: 0.7,
       owner: _bgmOwner,
       keepIfSameUrl: true,
+      smoothFadeIn: true,
     );
   }
 
   void _precacheStoryImages(YearlyReview review) {
     if (!mounted) return;
     final urls = <String>{
-      if (review.originPost?.bestImageUrl != null) review.originPost!.bestImageUrl!,
-      if (review.latestPost?.bestImageUrl != null) review.latestPost!.bestImageUrl!,
-      if (review.legendPost?.bestImageUrl != null) review.legendPost!.bestImageUrl!,
+      if (review.originPost?.bestImageUrl != null)
+        review.originPost!.bestImageUrl!,
+      if (review.latestPost?.bestImageUrl != null)
+        review.latestPost!.bestImageUrl!,
+      if (review.legendPost?.bestImageUrl != null)
+        review.legendPost!.bestImageUrl!,
+      ...review.effectiveFlashbackPhotos.take(10).map((p) => p.bestImageUrl),
       ...review.mosaicImageUrls.take(6),
     };
     for (final url in urls) {
       if (url.isNotEmpty) {
-        precacheImage(CachedNetworkImageProvider(url), context).catchError((_) {});
+        precacheImage(CachedNetworkImageProvider(url), context)
+            .catchError((_) {});
       }
     }
   }
@@ -342,13 +415,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     final slide = _slides[_currentIndex];
     _slideAnimController.forward(from: 0.0);
 
-    // スライドごとに割り当てられた今年使用のBGMへ切り替え
-    unawaited(_switchBgmForCurrentSlide());
+    // スライドごとに割り当てられた今年使用のBGMへ滑らかに切り替え
+    _scheduleBgmForCurrentSlide();
 
-    // スライド切替時の繊細な触覚演出
     if (slide == _RewindSlideType.finale) {
       HapticFeedback.heavyImpact();
-      // 最終スライドはユーザー操作（シェア等）を邪魔しないよう自動送りしない
       _progressController.stop();
       _progressController.value = 1.0;
     } else {
@@ -359,7 +430,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     }
   }
 
-  /// 一時停止状態（システム停止・長押し・手動一時停止ボタン）に応じて進行バーを制御する
+  /// 一時停止状態・クイズ待機・点火待機に応じて進行バーを制御する
   void _syncProgressPlayback() {
     if (_slides.isEmpty) return;
     if (_slides[_currentIndex] == _RewindSlideType.finale) {
@@ -381,7 +452,6 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       });
       _startCurrentSlideAnimation();
     } else if (!auto) {
-      // 最終スライドで右タップされた場合は何もしない（ボタン操作を優先）
       HapticFeedback.selectionClick();
     }
   }
@@ -398,11 +468,21 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     }
   }
 
+  void _jumpToChapter(int index) {
+    if (index < 0 || index >= _slides.length) return;
+    setState(() {
+      _currentIndex = index;
+    });
+    _startCurrentSlideAnimation();
+  }
+
   void _replayFromStart() {
     if (_slides.isEmpty) return;
     HapticFeedback.mediumImpact();
     setState(() {
       _isManuallyPaused = false;
+      _quizResolved = false;
+      _quizWasHit = null;
       _currentIndex = 0;
     });
     _startCurrentSlideAnimation();
@@ -431,6 +511,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
 
   /// 画面に触れた瞬間に 0ms で即座にプログレスバーを一時停止する（Instagramストーリーズ式）
   void _handleStoryTapDown(TapDownDetails details) {
+    if (_isAwaitingInteraction) return;
     _tapDownAt = DateTime.now();
     if (!_isHoldPaused) {
       _isHoldPaused = true;
@@ -440,6 +521,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
 
   /// 指を離したとき：短いタップ（250ms未満）のみ前後へ遷移、長押しなら遷移せず再開する
   void _handleStoryTapUp(TapUpDetails details, double screenWidth) {
+    if (_isAwaitingInteraction) return;
     final downAt = _tapDownAt;
     _tapDownAt = null;
     if (_isHoldPaused) {
@@ -449,12 +531,10 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     if (downAt == null) return;
 
     final elapsedMs = DateTime.now().difference(downAt).inMilliseconds;
-    // 250ms 以上押し続けていた場合は「長押しでじっくり閲覧」とみなし、スライドを送らず留まる
     if (elapsedMs >= 250) {
       return;
     }
 
-    // 短いタップ：左28%で前へ、右72%で次へ
     if (details.globalPosition.dx < screenWidth * 0.28) {
       _previousSlide();
     } else {
@@ -462,7 +542,6 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     }
   }
 
-  /// ドラッグやボタンタップへ移行した場合はホールド停止を確実に解除する
   void _handleStoryTapCancel() {
     _tapDownAt = null;
     if (_isHoldPaused) {
@@ -481,6 +560,95 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     }
   }
 
+  /// 長押し点火完了時の黄金フラッシュ＆称号解放
+  void _handleFinaleIgnited() {
+    setState(() {
+      _finaleIgnited = true;
+      _showIgniteFlash = true;
+    });
+    _slideAnimController.forward(from: 0.0);
+    _emojiExplosionKey.currentState?.explode('🔥');
+    Future.delayed(const Duration(milliseconds: 360), () {
+      if (mounted) {
+        setState(() => _showIgniteFlash = false);
+      }
+    });
+  }
+
+  /// チャプター一覧ジャンプシートを開く
+  void _openChapterSheet(AppLocalizations l10n) {
+    _pauseStory();
+    HapticFeedback.selectionClick();
+    final entries = <VRewindChapterEntry>[
+      for (int i = 0; i < _slides.length; i++)
+        VRewindChapterEntry(
+          index: i,
+          title: _chapterTitle(_slides[i], l10n),
+          icon: _chapterIcon(_slides[i]),
+        ),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => VRewindChapterSheet(
+        year: widget.year,
+        currentIndex: _currentIndex,
+        chapters: entries,
+        onSelectChapter: _jumpToChapter,
+      ),
+    ).then((_) {
+      if (mounted) _resumeStory();
+    });
+  }
+
+  String _chapterTitle(_RewindSlideType type, AppLocalizations l10n) {
+    switch (type) {
+      case _RewindSlideType.opening:
+        return l10n.vRewindChapterOpening;
+      case _RewindSlideType.volume:
+        return l10n.vRewindChapterVolume;
+      case _RewindSlideType.rhythm:
+        return l10n.vRewindChapterRhythm;
+      case _RewindSlideType.heroTasks:
+        return l10n.vRewindChapterTasks;
+      case _RewindSlideType.flashback:
+        return l10n.vRewindChapterFlashback;
+      case _RewindSlideType.evolution:
+        return l10n.vRewindChapterEvolution;
+      case _RewindSlideType.legend:
+        return l10n.vRewindChapterLegend;
+      case _RewindSlideType.bonds:
+        return l10n.vRewindChapterBonds;
+      case _RewindSlideType.finale:
+        return l10n.vRewindChapterFinale;
+    }
+  }
+
+  IconData _chapterIcon(_RewindSlideType type) {
+    switch (type) {
+      case _RewindSlideType.opening:
+        return Icons.local_fire_department_rounded;
+      case _RewindSlideType.volume:
+        return Icons.grid_view_rounded;
+      case _RewindSlideType.rhythm:
+        return Icons.equalizer_rounded;
+      case _RewindSlideType.heroTasks:
+        return Icons.emoji_events_rounded;
+      case _RewindSlideType.flashback:
+        return Icons.movie_filter_rounded;
+      case _RewindSlideType.evolution:
+        return Icons.compare_rounded;
+      case _RewindSlideType.legend:
+        return Icons.auto_awesome_rounded;
+      case _RewindSlideType.bonds:
+        return Icons.favorite_rounded;
+      case _RewindSlideType.finale:
+        return Icons.workspace_premium_rounded;
+    }
+  }
+
   Future<void> _sendYearlyThanks({
     required YearlyFriendHighlight friend,
     required bool isMostSentTo,
@@ -492,8 +660,14 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     String myName = 'フレンド';
     if (myUid != null) {
       try {
-        final doc = await FirebaseFirestore.instance.collection('users').doc(myUid).get();
-        myName = (doc.data()?['displayName'] ?? doc.data()?['username'] ?? 'フレンド').toString();
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(myUid)
+            .get();
+        myName = (doc.data()?['displayName'] ??
+                doc.data()?['username'] ??
+                'フレンド')
+            .toString();
       } catch (_) {}
     }
 
@@ -525,7 +699,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.local_fire_department, color: Color(0xFFD4AF37), size: 20),
+            const Icon(
+              Icons.local_fire_department,
+              color: Color(0xFFD4AF37),
+              size: 20,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -549,13 +727,19 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     );
   }
 
-  void _openShareStudio(YearlyReview review) {
+  void _openShareStudio(
+    YearlyReview review, {
+    VRewindShareTemplate? initialTemplate,
+  }) {
     _pauseStory();
     HapticFeedback.mediumImpact();
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => VRewindShareScreen(review: review),
+        builder: (_) => VRewindShareScreen(
+          review: review,
+          initialTemplate: initialTemplate,
+        ),
       ),
     ).then((_) {
       if (mounted) _resumeStory();
@@ -625,12 +809,16 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
               ),
               const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: () => ref.invalidate(yearlyReviewProvider(widget.year)),
+                onPressed: () =>
+                    ref.invalidate(yearlyReviewProvider(widget.year)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.accentGold,
                   foregroundColor: _cinemaBg,
-                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 child: Text(
                   l10n.vRewindRetry,
@@ -741,10 +929,11 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     );
   }
 
-  /// ストーリーズ全画面シェル（プログレスバー・タップ遷移・長押し即停止・一時停止ボタン・下スワイプ終了）
+  /// ストーリーズ全画面シェル
   Widget _buildStoryShell(YearlyReview review, AppLocalizations l10n) {
     final currentSlide = _slides[_currentIndex];
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final activeBgm = _currentBgm ?? review.topBgm;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -760,151 +949,199 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
         decoration: BoxDecoration(
           gradient: _backgroundGradientForSlide(currentSlide),
         ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              // 1. スライド本文（ボタン類はこの中で直接タップを受け、余白・テキストは親のGestureDetectorへ伝播）
+        child: Stack(
+          children: [
+            // 0. 全スライド共通の常時呼吸ゴールド火の粉キャンバス
+            Positioned.fill(
+              child: VRewindAmbientBackdrop(
+                isPaused: _isSystemPaused,
+              ),
+            ),
+
+            // 1. Opening 背景の極薄ソフトブラー写真フィルム透過
+            if (currentSlide == _RewindSlideType.opening &&
+                review.effectiveFlashbackPhotos.isNotEmpty)
               Positioned.fill(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 360),
-                  switchInCurve: Curves.easeOutExpo,
-                  switchOutCurve: Curves.easeIn,
-                  child: KeyedSubtree(
-                    key: ValueKey('${currentSlide.name}_$_currentIndex'),
-                    child: _buildSlideContent(currentSlide, review, l10n),
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: 0.16,
+                    child: ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      child: CachedNetworkImage(
+                        imageUrl: review.effectiveFlashbackPhotos.first.bestImageUrl,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
                 ),
               ),
 
-              // 2. 上部プログレスバー＆ヘッダーコントロール
-              Positioned(
-                top: 8,
-                left: 14,
-                right: 14,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildProgressBars(),
-                    const SizedBox(height: 10),
-                    Row(
+            SafeArea(
+              child: Stack(
+                children: [
+                  // 2. スライド本文
+                  Positioned.fill(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 360),
+                      switchInCurve: Curves.easeOutExpo,
+                      switchOutCurve: Curves.easeIn,
+                      child: KeyedSubtree(
+                        key: ValueKey('${currentSlide.name}_$_currentIndex'),
+                        child: _buildSlideContent(currentSlide, review, l10n),
+                      ),
+                    ),
+                  ),
+
+                  // 3. 上部プログレスバー＆ヘッダーコントロール
+                  Positioned(
+                    top: 8,
+                    left: 14,
+                    right: 14,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'MY V EFFECT ${review.year}',
-                          style: GoogleFonts.orbitron(
-                            color: AppColors.accentGold,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.6,
-                          ),
-                        ),
-                        const Spacer(),
-                        if ((_currentBgm ?? review.topBgm) != null &&
-                            (_currentBgm ?? review.topBgm)!.previewUrl.isNotEmpty) ...[
-                          GestureDetector(
-                            onTap: () => _toggleBgmMute(review),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.15),
+                        _buildProgressBars(),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            // タップでチャプター一覧ボトムシートを開くタイトルピル
+                            GestureDetector(
+                              onTap: () => _openChapterSheet(l10n),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 5,
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    _isBgmMutedLocal
-                                        ? Icons.volume_off_rounded
-                                        : Icons.music_note_rounded,
-                                    color: AppColors.accentGold,
-                                    size: 14,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: AppColors.accentGold
+                                        .withValues(alpha: 0.35),
                                   ),
-                                  const SizedBox(width: 4),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 96),
-                                    child: AnimatedSwitcher(
-                                      duration: const Duration(milliseconds: 280),
-                                      child: Text(
-                                        (_currentBgm ?? review.topBgm)!.title,
-                                        key: ValueKey(
-                                          (_currentBgm ?? review.topBgm)!.previewUrl,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.notoSansJp(
-                                          color: _cinemaWhite,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'MY V EFFECT ${review.year}',
+                                      style: GoogleFonts.orbitron(
+                                        color: AppColors.accentGold,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.2,
                                       ),
                                     ),
+                                    const SizedBox(width: 3),
+                                    Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.accentGold,
+                                      size: 15,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            if (activeBgm != null &&
+                                activeBgm.previewUrl.isNotEmpty) ...[
+                              VRewindAudioPill(
+                                bgm: activeBgm,
+                                isMuted: _isBgmMutedLocal,
+                                onTap: () => _toggleBgmMute(review),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            // 一時停止 / 再生トグルボタン（最終スライド以外で表示）
+                            if (currentSlide != _RewindSlideType.finale) ...[
+                              GestureDetector(
+                                onTap: _toggleManualPause,
+                                child: Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: _isManuallyPaused
+                                        ? AppColors.accentGold
+                                            .withValues(alpha: 0.25)
+                                        : Colors.white.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
+                                    border: _isManuallyPaused
+                                        ? Border.all(
+                                            color: AppColors.accentGold,
+                                            width: 1.2,
+                                          )
+                                        : null,
                                   ),
-                                ],
+                                  child: Icon(
+                                    _isManuallyPaused
+                                        ? Icons.play_arrow_rounded
+                                        : Icons.pause_rounded,
+                                    color: _isManuallyPaused
+                                        ? AppColors.accentGold
+                                        : _cinemaWhite,
+                                    size: 17,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            GestureDetector(
+                              onTap: () => Navigator.pop(context),
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  color: _cinemaWhite,
+                                  size: 17,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        // 一時停止 / 再生トグルボタン（最終スライド以外で表示）
-                        if (currentSlide != _RewindSlideType.finale) ...[
-                          GestureDetector(
-                            onTap: _toggleManualPause,
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: _isManuallyPaused
-                                    ? AppColors.accentGold.withValues(alpha: 0.25)
-                                    : Colors.white.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
-                                border: _isManuallyPaused
-                                    ? Border.all(
-                                        color: AppColors.accentGold,
-                                        width: 1.2,
-                                      )
-                                    : null,
-                              ),
-                              child: Icon(
-                                _isManuallyPaused
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.pause_rounded,
-                                color: _isManuallyPaused
-                                    ? AppColors.accentGold
-                                    : _cinemaWhite,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        GestureDetector(
-                          onTap: () => Navigator.pop(context),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close_rounded,
-                              color: _cinemaWhite,
-                              size: 18,
-                            ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+
+            // 4. 点火時の瞬間ゴールドフラッシュ演出
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 340),
+                  opacity: _showIgniteFlash ? 0.52 : 0.0,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        colors: [
+                          const Color(0xFFFFF6D1),
+                          AppColors.accentGold,
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+
+            // 5. 称賛絵文字タップ＆点火祝福時の全画面ドーパミン爆発レイヤー
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DopamineEmojiExplosionLayer(
+                  key: _emojiExplosionKey,
+                  bottomOffset: 160,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -928,13 +1165,19 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
         return const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF111318), _cinemaBg],
+          colors: [Color(0xFF14151A), _cinemaBg],
         );
       case _RewindSlideType.heroTasks:
         return const RadialGradient(
           center: Alignment(0.4, -0.5),
           radius: 1.2,
           colors: [Color(0xFF241D0E), _cinemaBg],
+        );
+      case _RewindSlideType.flashback:
+        return const RadialGradient(
+          center: Alignment(0, 0),
+          radius: 1.15,
+          colors: [Color(0xFF20190C), _cinemaBg],
         );
       case _RewindSlideType.evolution:
         return const LinearGradient(
@@ -1014,6 +1257,16 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
         return _buildRhythmSlide(review, l10n);
       case _RewindSlideType.heroTasks:
         return _buildHeroTasksSlide(review, l10n);
+      case _RewindSlideType.flashback:
+        return VRewindFlashbackSlide(
+          year: review.year,
+          photos: review.effectiveFlashbackPhotos,
+          isPaused: _isEffectivelyPaused,
+          onOpenShare: () => _openShareStudio(
+            review,
+            initialTemplate: VRewindShareTemplate.vWall,
+          ),
+        );
       case _RewindSlideType.evolution:
         return _buildEvolutionSlide(review, l10n);
       case _RewindSlideType.legend:
@@ -1025,22 +1278,67 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     }
   }
 
+  /// 各スライド右下に控えめに置く「この章を即シェア」ショートカットピル
+  Widget _buildQuickShareChip(
+    YearlyReview review,
+    VRewindShareTemplate template,
+    AppLocalizations l10n,
+  ) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: GestureDetector(
+        onTap: () => _openShareStudio(review, initialTemplate: template),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppColors.accentGold.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppColors.accentGold.withValues(alpha: 0.55),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.ios_share_rounded,
+                size: 13,
+                color: AppColors.accentGold,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                l10n.vRewindShareThisSlide,
+                style: GoogleFonts.notoSansJp(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.accentGold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   // ════════════════════════════════════════════════════════════════
-  // Slide 1: OPENING
+  // Slide 1: OPENING（メタリック年号＋集計基準日の誠実表示）
   // ════════════════════════════════════════════════════════════════
   Widget _buildOpeningSlide(YearlyReview review, AppLocalizations l10n) {
     final isJa = Localizations.localeOf(context).languageCode == 'ja';
     final firstDateFormatted = _formatYmdDisplay(review.firstPostDate, isJa);
+    final asOf = (review.asOfDateYmd ?? '${review.year}-12-31').replaceAll('-', '.');
 
     return AnimatedBuilder(
       animation: _slideAnimController,
       builder: (context, _) {
         final t = Curves.easeOutExpo.transform(_slideAnimController.value);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(28, 90, 28, 40),
+          padding: const EdgeInsets.fromLTRB(28, 90, 28, 32),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              const Spacer(),
               Transform.scale(
                 scale: 0.75 + 0.25 * t,
                 child: Opacity(
@@ -1048,22 +1346,27 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   child: const VFlameIcon(size: 76, glowRadius: 28),
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               Opacity(
                 opacity: t,
-                child: Text(
-                  '${review.year}',
-                  style: GoogleFonts.orbitron(
-                    fontSize: 64,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.accentGold,
-                    letterSpacing: 6,
-                    shadows: [
-                      Shadow(
-                        color: AppColors.accentGold.withValues(alpha: 0.4),
-                        blurRadius: 24,
-                      ),
+                child: ShaderMask(
+                  shaderCallback: (bounds) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFFFFF4C4),
+                      Color(0xFFD4AF37),
+                      Color(0xFF9E7B1C),
                     ],
+                  ).createShader(bounds),
+                  child: Text(
+                    '${review.year}',
+                    style: GoogleFonts.orbitron(
+                      fontSize: 68,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                      letterSpacing: 6,
+                    ),
                   ),
                 ),
               ),
@@ -1088,7 +1391,10 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                 Opacity(
                   opacity: (t * 1.4 - 0.3).clamp(0.0, 1.0),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.06),
                       borderRadius: BorderRadius.circular(30),
@@ -1100,19 +1406,31 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                       l10n.vRewindOpeningStartedOn(firstDateFormatted),
                       style: GoogleFonts.notoSansJp(
                         fontSize: 13,
-                        color: _cinemaWhite.withValues(alpha: 0.9),
+                        color: _cinemaWhite.withValues(alpha: 0.92),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ),
-              const SizedBox(height: 44),
+              const Spacer(),
+              // 集計基準日（Duolingo式の誠実な透明性表示）
+              Text(
+                review.isFinalized
+                    ? l10n.vRewindFinalizedBadge(review.year)
+                    : l10n.vRewindAsOfDate(review.year, asOf),
+                style: GoogleFonts.outfit(
+                  fontSize: 11,
+                  color: _cinemaSubtle,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 l10n.vRewindTapToContinue,
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  color: _cinemaSubtle,
-                  letterSpacing: 1.5,
+                style: GoogleFonts.orbitron(
+                  fontSize: 11,
+                  color: AppColors.accentGold.withValues(alpha: 0.85),
+                  letterSpacing: 1.8,
                 ),
               ),
             ],
@@ -1135,7 +1453,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
         final animatedStreak = (review.maxStreakInYear * t).round();
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 84, 24, 32),
+          padding: const EdgeInsets.fromLTRB(24, 84, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1164,7 +1482,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                     Text(
                       '$animatedPosts',
                       style: GoogleFonts.orbitron(
-                        fontSize: 78,
+                        fontSize: 76,
                         fontWeight: FontWeight.w900,
                         color: AppColors.accentGold,
                         height: 1.0,
@@ -1180,7 +1498,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                     Text(
                       l10n.vRewindStatVictories,
                       style: GoogleFonts.notoSansJp(
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: _cinemaWhite.withValues(alpha: 0.85),
                         letterSpacing: 1.2,
@@ -1189,7 +1507,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               Row(
                 children: [
                   Expanded(
@@ -1209,7 +1527,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               // 365日ゴールドヒートマップ
               Container(
                 padding: const EdgeInsets.all(14),
@@ -1250,13 +1568,13 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                       year: review.year,
                       activeDates: review.heatmapDates,
                       revealProgress: t,
-                      height: 76,
+                      height: 74,
                     ),
                   ],
                 ),
               ),
               if (review.secretPostsCount > 0) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Center(
                   child: Text(
                     l10n.vRewindSecretNote(review.secretPostsCount),
@@ -1270,6 +1588,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                 ),
               ],
               const Spacer(),
+              _buildQuickShareChip(review, VRewindShareTemplate.summary, l10n),
             ],
           ),
         );
@@ -1283,7 +1602,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     required String unit,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: _cinemaSurface,
         borderRadius: BorderRadius.circular(16),
@@ -1308,7 +1627,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
               Text(
                 value,
                 style: GoogleFonts.orbitron(
-                  fontSize: 28,
+                  fontSize: 26,
                   fontWeight: FontWeight.w800,
                   color: _cinemaWhite,
                 ),
@@ -1330,197 +1649,373 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   // ════════════════════════════════════════════════════════════════
-  // Slide 3: YOUR RHYTHM（ピーク月・時間帯・曜日・トリビア）
+  // Slide 3: YOUR RHYTHM & SOUNDTRACK（月別＋回転レコードBGM＋複数トリビア）
   // ════════════════════════════════════════════════════════════════
   Widget _buildRhythmSlide(YearlyReview review, AppLocalizations l10n) {
     final isJa = Localizations.localeOf(context).languageCode == 'ja';
-    final maxMonthly = review.monthlyCounts.fold<int>(1, (m, v) => v > m ? v : m);
+    final maxMonthly =
+        review.monthlyCounts.fold<int>(1, (m, v) => v > m ? v : m);
     final peakMonthLabel = _monthLabel(review.peakMonth, isJa);
     final weekdayLabel = _weekdayLabel(review.mostActiveDayOfWeek, isJa);
     final goldenLabel = _timeRangeLabel(review.goldenTimeRange, l10n);
-    final trivia = _buildTriviaLine(review, l10n);
+    final triviaLines = review.effectiveTriviaItems
+        .map((item) => _formatTriviaItem(item, l10n))
+        .whereType<String>()
+        .take(3)
+        .toList();
+    final showChart = !review.isPrologue && review.peakMonth > 0;
 
     return AnimatedBuilder(
       animation: _slideAnimController,
       builder: (context, _) {
         final t = Curves.easeOutExpo.transform(_slideAnimController.value);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 84, 24, 32),
+          padding: const EdgeInsets.fromLTRB(22, 82, 22, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'YOUR RHYTHM',
+                'YOUR RHYTHM & SOUNDTRACK',
                 style: GoogleFonts.orbitron(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: AppColors.accentGold,
-                  letterSpacing: 2.5,
+                  letterSpacing: 2.2,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 l10n.vRewindRhythmHeadline,
                 style: GoogleFonts.notoSansJp(
-                  fontSize: 22,
+                  fontSize: 21,
                   fontWeight: FontWeight.w800,
                   color: _cinemaWhite,
                 ),
               ),
-              const Spacer(),
-              // 12ヶ月ゴールド棒グラフ
-              Container(
-                padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
-                decoration: BoxDecoration(
-                  color: _cinemaSurface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.accentGold.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          l10n.vRewindPeakMonthLabel,
-                          style: GoogleFonts.notoSansJp(
-                            fontSize: 12,
-                            color: _cinemaSubtle,
+              const SizedBox(height: 14),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    children: [
+                      if (showChart) ...[
+                        // 12ヶ月ゴールド棒グラフ
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
+                          decoration: BoxDecoration(
+                            color: _cinemaSurface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: AppColors.accentGold.withValues(alpha: 0.25),
+                            ),
                           ),
-                        ),
-                        Text(
-                          '$peakMonthLabel (${review.peakMonthCount})',
-                          style: GoogleFonts.outfit(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.accentGold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      height: 130,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: List.generate(12, (idx) {
-                          final cnt = review.monthlyCounts[idx];
-                          final isPeak = (idx + 1) == review.peakMonth && cnt > 0;
-                          final ratio = (cnt / maxMonthly).clamp(0.06, 1.0);
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.end,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Expanded(
-                                    child: Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: FractionallySizedBox(
-                                        heightFactor: (ratio * t).clamp(0.04, 1.0),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(6),
-                                            color: isPeak
-                                                ? AppColors.accentGold
-                                                : Colors.white.withValues(
-                                                    alpha: cnt > 0 ? 0.28 : 0.08,
-                                                  ),
-                                            boxShadow: isPeak
-                                                ? [
-                                                    BoxShadow(
-                                                      color: AppColors.accentGold
-                                                          .withValues(alpha: 0.45),
-                                                      blurRadius: 10,
-                                                    ),
-                                                  ]
-                                                : null,
-                                          ),
-                                        ),
-                                      ),
+                                  Text(
+                                    l10n.vRewindPeakMonthLabel,
+                                    style: GoogleFonts.notoSansJp(
+                                      fontSize: 12,
+                                      color: _cinemaSubtle,
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
                                   Text(
-                                    '${idx + 1}',
+                                    '$peakMonthLabel (${review.peakMonthCount})',
                                     style: GoogleFonts.outfit(
-                                      fontSize: 10,
-                                      fontWeight:
-                                          isPeak ? FontWeight.w800 : FontWeight.w500,
-                                      color: isPeak
-                                          ? AppColors.accentGold
-                                          : _cinemaSubtle,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.accentGold,
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildInfoPillCard(
-                      icon: Icons.bolt_rounded,
-                      label: l10n.vRewindGoldenTimeLabel,
-                      value: goldenLabel,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildInfoPillCard(
-                      icon: Icons.calendar_today_rounded,
-                      label: l10n.vRewindActiveWeekdayLabel,
-                      value: weekdayLabel,
-                    ),
-                  ),
-                ],
-              ),
-              if (trivia != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.accentGold.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: AppColors.accentGold.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.auto_awesome, color: AppColors.accentGold, size: 18),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          trivia,
-                          style: GoogleFonts.notoSansJp(
-                            color: _cinemaWhite,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4,
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                height: 108,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: List.generate(12, (idx) {
+                                    final cnt = review.monthlyCounts[idx];
+                                    final isPeak =
+                                        (idx + 1) == review.peakMonth && cnt > 0;
+                                    final ratio =
+                                        (cnt / maxMonthly).clamp(0.06, 1.0);
+                                    return Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2.5,
+                                        ),
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          children: [
+                                            Expanded(
+                                              child: Align(
+                                                alignment: Alignment.bottomCenter,
+                                                child: FractionallySizedBox(
+                                                  heightFactor:
+                                                      (ratio * t).clamp(0.04, 1.0),
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      borderRadius:
+                                                          BorderRadius.circular(6),
+                                                      color: isPeak
+                                                          ? AppColors.accentGold
+                                                          : Colors.white
+                                                              .withValues(
+                                                              alpha: cnt > 0
+                                                                  ? 0.28
+                                                                  : 0.08,
+                                                            ),
+                                                      boxShadow: isPeak
+                                                          ? [
+                                                              BoxShadow(
+                                                                color: AppColors
+                                                                    .accentGold
+                                                                    .withValues(
+                                                                  alpha: 0.45,
+                                                                ),
+                                                                blurRadius: 10,
+                                                              ),
+                                                            ]
+                                                          : null,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              '${idx + 1}',
+                                              style: GoogleFonts.outfit(
+                                                fontSize: 10,
+                                                fontWeight: isPeak
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w500,
+                                                color: isPeak
+                                                    ? AppColors.accentGold
+                                                    : _cinemaSubtle,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildInfoPillCard(
+                                icon: Icons.bolt_rounded,
+                                label: l10n.vRewindGoldenTimeLabel,
+                                value: goldenLabel,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _buildInfoPillCard(
+                                icon: Icons.calendar_today_rounded,
+                                label: l10n.vRewindActiveWeekdayLabel,
+                                value: weekdayLabel,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+
+                      // 今年を彩ったアンセム曲（回転レコード盤ハイライト）
+                      if (review.hasSoundtrack) ...[
+                        const SizedBox(height: 12),
+                        _buildAnthemVinylCard(review.topBgm!, l10n),
+                      ],
+
+                      // 複数パーソナル・トリビアカード
+                      if (triviaLines.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentGold.withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.accentGold.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (int i = 0; i < triviaLines.length; i++) ...[
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Icon(
+                                        Icons.auto_awesome,
+                                        color: AppColors.accentGold,
+                                        size: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        triviaLines[i],
+                                        style: GoogleFonts.notoSansJp(
+                                          color: _cinemaWhite,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (i < triviaLines.length - 1)
+                                  const SizedBox(height: 8),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-              ],
-              const Spacer(),
+              ),
+              const SizedBox(height: 10),
+              _buildQuickShareChip(review, VRewindShareTemplate.receipt, l10n),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// レコード盤のように回転する「今年を彩ったアンセム曲」カード
+  Widget _buildAnthemVinylCard(YearlyBgmHighlight bgm, AppLocalizations l10n) {
+    final hasArt = bgm.artworkUrl != null && bgm.artworkUrl!.isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.accentGold.withValues(alpha: 0.16),
+            _cinemaSurface,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.accentGold.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Row(
+        children: [
+          // 回転するレコード盤ジャケット
+          RotationTransition(
+            turns: _vinylSpinController,
+            child: Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF1A160C),
+                border: Border.all(color: AppColors.accentGold, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.accentGold.withValues(alpha: 0.25),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (hasArt)
+                    Positioned.fill(
+                      child: CachedNetworkImage(
+                        imageUrl: bgm.artworkUrl!,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => Icon(
+                          Icons.music_note_rounded,
+                          color: AppColors.accentGold,
+                        ),
+                      ),
+                    )
+                  else
+                    Icon(
+                      Icons.music_note_rounded,
+                      color: AppColors.accentGold,
+                      size: 24,
+                    ),
+                  // レコード中央ピンホール
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _cinemaBg,
+                      border: Border.all(color: AppColors.accentGold, width: 1.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.vRewindSoundtrackLabel,
+                  style: GoogleFonts.orbitron(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accentGold,
+                    letterSpacing: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  bgm.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.notoSansJp(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: _cinemaWhite,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  bgm.artist.isNotEmpty
+                      ? '${bgm.artist} • ${l10n.vRewindSoundtrackCount(bgm.count)}'
+                      : l10n.vRewindSoundtrackCount(bgm.count),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.notoSansJp(
+                    fontSize: 11.5,
+                    color: _cinemaSubtle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1530,7 +2025,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     required String value,
   }) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: _cinemaSurface,
         borderRadius: BorderRadius.circular(16),
@@ -1556,13 +2051,13 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.notoSansJp(
-              fontSize: 15,
+              fontSize: 14.5,
               fontWeight: FontWeight.w800,
               color: _cinemaWhite,
             ),
@@ -1573,17 +2068,40 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   // ════════════════════════════════════════════════════════════════
-  // Slide 4: YOUR HERO TASK（年間TOP3タスク＋AIカテゴリ構成）
+  // Slide 4: YOUR HERO TASK（予想クイズ → 結果開封＋前半→後半の進化）
   // ════════════════════════════════════════════════════════════════
   Widget _buildHeroTasksSlide(YearlyReview review, AppLocalizations l10n) {
     final top = review.topTasks.first;
+
+    // 2タスク以上あり未回答なら参加型「相棒タスク予想クイズ」を先に表示
+    if (review.hasTaskQuiz && !_quizResolved) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 92, 24, 28),
+        child: Center(
+          child: SingleChildScrollView(
+            child: VRewindTaskQuizCard(
+              topTasks: review.topTasks,
+              seed: review.uid.hashCode ^ review.year ^ review.totalPosts,
+              onResolved: (isHit, wasSkipped) {
+                setState(() {
+                  _quizResolved = true;
+                  _quizWasHit = wasSkipped ? null : isHit;
+                });
+                _slideAnimController.forward(from: 0.0);
+                _syncProgressPlayback();
+              },
+            ),
+          ),
+        ),
+      );
+    }
 
     return AnimatedBuilder(
       animation: _slideAnimController,
       builder: (context, _) {
         final t = Curves.easeOutExpo.transform(_slideAnimController.value);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 84, 24, 32),
+          padding: const EdgeInsets.fromLTRB(24, 82, 24, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1596,188 +2114,276 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   letterSpacing: 2.5,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 l10n.vRewindTopTaskHeadline,
                 style: GoogleFonts.notoSansJp(
-                  fontSize: 22,
+                  fontSize: 21,
                   fontWeight: FontWeight.w800,
                   color: _cinemaWhite,
                 ),
               ),
-              const Spacer(),
-              // 1位スポットライトカード
-              Transform.translate(
-                offset: Offset(0, 20 * (1 - t)),
-                child: Opacity(
-                  opacity: t,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          AppColors.accentGold.withValues(alpha: 0.22),
-                          _cinemaSurface,
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: AppColors.accentGold,
-                        width: 1.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.accentGold.withValues(alpha: 0.18),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+              if (_quizWasHit != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentGold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.accentGold.withValues(alpha: 0.55),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                  ),
+                  child: Text(
+                    _quizWasHit! ? l10n.vRewindQuizHit : l10n.vRewindQuizMiss,
+                    style: GoogleFonts.notoSansJp(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.accentGold,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1位スポットライトカード
+                      Transform.translate(
+                        offset: Offset(0, 18 * (1 - t)),
+                        child: Opacity(
+                          opacity: t,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  AppColors.accentGold.withValues(alpha: 0.22),
+                                  _cinemaSurface,
+                                ],
                               ),
-                              decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(
                                 color: AppColors.accentGold,
-                                borderRadius: BorderRadius.circular(20),
+                                width: 1.5,
                               ),
-                              child: Text(
-                                '#1 PARTNER',
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.accentGold
+                                      .withValues(alpha: 0.18),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.accentGold,
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        '#1 PARTNER',
+                                        style: GoogleFonts.orbitron(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: _cinemaBg,
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      '${top.sharePercent}%',
+                                      style: GoogleFonts.orbitron(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.accentGold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  top.name,
+                                  style: GoogleFonts.notoSansJp(
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w900,
+                                    color: _cinemaWhite,
+                                    height: 1.3,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  l10n.vRewindTaskCountLabel(top.count),
+                                  style: GoogleFonts.notoSansJp(
+                                    fontSize: 13.5,
+                                    color: _cinemaWhite.withValues(alpha: 0.8),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // 2位・3位
+                      for (int i = 1; i < review.topTasks.length; i++) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 9),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _cinemaSurface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.1),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                '#${i + 1}',
                                 style: GoogleFonts.orbitron(
-                                  fontSize: 10,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w800,
-                                  color: _cinemaBg,
-                                  letterSpacing: 1.2,
+                                  color: AppColors.accentGold
+                                      .withValues(alpha: 0.85),
                                 ),
                               ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  review.topTasks[i].name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.notoSansJp(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: _cinemaWhite,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                l10n.vRewindTaskCountLabel(
+                                  review.topTasks[i].count,
+                                ),
+                                style: GoogleFonts.outfit(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: _cinemaSubtle,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      // 前半→後半の進化ストーリー（Spotify Music Evolution 風）
+                      if (review.halfYearShift != null) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentGold.withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.accentGold.withValues(alpha: 0.35),
                             ),
-                            const Spacer(),
-                            Text(
-                              '${top.sharePercent}%',
-                              style: GoogleFonts.orbitron(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.trending_up_rounded,
+                                size: 18,
                                 color: AppColors.accentGold,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  review.halfYearShift!.evolved
+                                      ? l10n.vRewindHalfShiftEvolved(
+                                          review.halfYearShift!.firstHalfTask,
+                                          review.halfYearShift!.secondHalfTask,
+                                        )
+                                      : l10n.vRewindHalfShiftConsistent(
+                                          review.halfYearShift!.firstHalfTask,
+                                        ),
+                                  style: GoogleFonts.notoSansJp(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _cinemaWhite,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                      ],
+                      if (review.categoryBreakdown.isNotEmpty) ...[
                         const SizedBox(height: 14),
                         Text(
-                          top.name,
-                          style: GoogleFonts.notoSansJp(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900,
-                            color: _cinemaWhite,
-                            height: 1.3,
+                          'FOCUS SPECTRUM',
+                          style: GoogleFonts.orbitron(
+                            fontSize: 10,
+                            color: _cinemaSubtle,
+                            letterSpacing: 1.6,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          l10n.vRewindTaskCountLabel(top.count),
-                          style: GoogleFonts.notoSansJp(
-                            fontSize: 14,
-                            color: _cinemaWhite.withValues(alpha: 0.8),
-                            fontWeight: FontWeight.w600,
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: review.categoryBreakdown.take(4).map((cat) {
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                              ),
+                              child: Text(
+                                '${cat.category} ${cat.sharePercent}%',
+                                style: GoogleFonts.notoSansJp(
+                                  fontSize: 12,
+                                  color: _cinemaWhite,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                          }).toList(),
                         ),
                       ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              // 2位・3位
-              for (int i = 1; i < review.topTasks.length; i++) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: _cinemaSurface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '#${i + 1}',
-                        style: GoogleFonts.orbitron(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.accentGold.withValues(alpha: 0.85),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          review.topTasks[i].name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.notoSansJp(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: _cinemaWhite,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        l10n.vRewindTaskCountLabel(review.topTasks[i].count),
-                        style: GoogleFonts.outfit(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: _cinemaSubtle,
-                        ),
-                      ),
                     ],
                   ),
                 ),
-              ],
-              if (review.categoryBreakdown.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Text(
-                  'FOCUS SPECTRUM',
-                  style: GoogleFonts.orbitron(
-                    fontSize: 10,
-                    color: _cinemaSubtle,
-                    letterSpacing: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: review.categoryBreakdown.take(4).map((cat) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                        ),
-                      ),
-                      child: Text(
-                        '${cat.category} ${cat.sharePercent}%',
-                        style: GoogleFonts.notoSansJp(
-                          fontSize: 12,
-                          color: _cinemaWhite,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-              const Spacer(),
+              ),
+              const SizedBox(height: 10),
+              _buildQuickShareChip(review, VRewindShareTemplate.receipt, l10n),
             ],
           ),
         );
@@ -1786,7 +2392,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   // ════════════════════════════════════════════════════════════════
-  // Slide 5: THE EVOLUTION（最初の1枚 vs 最新の1枚）
+  // Slide 6: THE EVOLUTION（最初の1枚 vs 最新の1枚）
   // ════════════════════════════════════════════════════════════════
   Widget _buildEvolutionSlide(YearlyReview review, AppLocalizations l10n) {
     final origin = review.originPost!;
@@ -1798,7 +2404,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       builder: (context, _) {
         final t = Curves.easeOutExpo.transform(_slideAnimController.value);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 84, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 82, 20, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1811,7 +2417,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   letterSpacing: 2.5,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 l10n.vRewindEvolutionHeadline,
                 style: GoogleFonts.notoSansJp(
@@ -1820,7 +2426,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   color: _cinemaWhite,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               Expanded(
                 child: Row(
                   children: [
@@ -1832,7 +2438,8 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                           child: _buildComparisonPhotoCard(
                             tag: 'ORIGIN',
                             post: origin,
-                            dateText: _formatYmdDisplay(origin.dateYmd, isJa) ?? '',
+                            dateText:
+                                _formatYmdDisplay(origin.dateYmd, isJa) ?? '',
                             highlightBorder: false,
                           ),
                         ),
@@ -1847,7 +2454,8 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                           child: _buildComparisonPhotoCard(
                             tag: 'NOW',
                             post: latest,
-                            dateText: _formatYmdDisplay(latest.dateYmd, isJa) ?? '',
+                            dateText:
+                                _formatYmdDisplay(latest.dateYmd, isJa) ?? '',
                             highlightBorder: true,
                           ),
                         ),
@@ -1856,7 +2464,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               Center(
                 child: Column(
                   children: [
@@ -1864,7 +2472,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
-                          vertical: 6,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.accentGold.withValues(alpha: 0.16),
@@ -1874,25 +2482,31 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                         child: Text(
                           '+${review.evolutionDays} DAYS OF GROWTH',
                           style: GoogleFonts.orbitron(
-                            fontSize: 12,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w800,
                             color: AppColors.accentGold,
                             letterSpacing: 1.5,
                           ),
                         ),
                       ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       l10n.vRewindEvolutionSubtitle,
                       textAlign: TextAlign.center,
                       style: GoogleFonts.notoSansJp(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         color: _cinemaSubtle,
-                        height: 1.5,
+                        height: 1.45,
                       ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 8),
+              _buildQuickShareChip(
+                review,
+                VRewindShareTemplate.beforeAfter,
+                l10n,
               ),
             ],
           ),
@@ -2016,7 +2630,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   // ════════════════════════════════════════════════════════════════
-  // Slide 6: THE LEGEND（今年いちばん燃え上がった1枚）
+  // Slide 7: THE LEGEND（今年いちばん燃え上がった1枚）
   // ════════════════════════════════════════════════════════════════
   Widget _buildLegendSlide(YearlyReview review, AppLocalizations l10n) {
     final post = review.legendPost!;
@@ -2027,7 +2641,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       builder: (context, _) {
         final t = Curves.easeOutExpo.transform(_slideAnimController.value);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 84, 24, 28),
+          padding: const EdgeInsets.fromLTRB(24, 82, 24, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2040,7 +2654,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   letterSpacing: 2.2,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 l10n.vRewindLegendHeadline,
                 style: GoogleFonts.notoSansJp(
@@ -2049,7 +2663,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   color: _cinemaWhite,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Expanded(
                 child: Transform.scale(
                   scale: 0.92 + 0.08 * t,
@@ -2112,7 +2726,8 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                                 decoration: BoxDecoration(
                                   color: Colors.black.withValues(alpha: 0.7),
                                   borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: AppColors.accentGold),
+                                  border:
+                                      Border.all(color: AppColors.accentGold),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -2164,7 +2779,8 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                                       overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.notoSansJp(
                                         fontSize: 13,
-                                        color: _cinemaWhite.withValues(alpha: 0.85),
+                                        color:
+                                            _cinemaWhite.withValues(alpha: 0.85),
                                         height: 1.4,
                                       ),
                                     ),
@@ -2186,6 +2802,12 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   ),
                 ),
               ),
+              const SizedBox(height: 10),
+              _buildQuickShareChip(
+                review,
+                VRewindShareTemplate.photoOverlay,
+                l10n,
+              ),
             ],
           ),
         );
@@ -2194,7 +2816,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   // ════════════════════════════════════════════════════════════════
-  // Slide 7: THE BONDS（仲間との絆・不死鳥復活・1タップ感謝送信）
+  // Slide 8: THE BONDS（仲間との絆・称賛絵文字爆発・1タップ感謝送信）
   // ════════════════════════════════════════════════════════════════
   Widget _buildBondsSlide(YearlyReview review, AppLocalizations l10n) {
     return AnimatedBuilder(
@@ -2205,7 +2827,7 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
         final animSent = (review.totalVFireSent * t).round();
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 84, 24, 24),
+          padding: const EdgeInsets.fromLTRB(22, 82, 22, 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2218,98 +2840,196 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   letterSpacing: 2.5,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 l10n.vRewindBondsHeadline,
                 style: GoogleFonts.notoSansJp(
-                  fontSize: 22,
+                  fontSize: 21,
                   fontWeight: FontWeight.w800,
                   color: _cinemaWhite,
                 ),
               ),
-              const Spacer(),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildMetricBox(
-                      label: l10n.vRewindVFireReceivedLabel,
-                      value: '$animReceived',
-                      unit: '🔥',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildMetricBox(
-                      label: l10n.vRewindVFireSentLabel,
-                      value: '$animSent',
-                      unit: '🔥',
-                    ),
-                  ),
-                ],
-              ),
               const SizedBox(height: 14),
-              if (review.rescueRevivedCount > 0 || review.helpedRescueCount > 0) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.accentGold.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.accentGold.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Row(
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('🦅', style: TextStyle(fontSize: 24)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          review.rescueRevivedCount > 0
-                              ? l10n.vRewindPhoenixRevivedText(review.rescueRevivedCount)
-                              : l10n.vRewindPhoenixHelpedText(review.helpedRescueCount),
-                          style: GoogleFonts.notoSansJp(
-                            color: _cinemaWhite,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            height: 1.4,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildMetricBox(
+                              label: l10n.vRewindVFireReceivedLabel,
+                              value: '$animReceived',
+                              unit: '🔥',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _buildMetricBox(
+                              label: l10n.vRewindVFireSentLabel,
+                              value: '$animSent',
+                              unit: '🔥',
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      // 仲間から届いた称賛絵文字 TOP3（タップで画面全体に爆発！）
+                      if (review.topCheerEmojis.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: _cinemaSurface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.12),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.vRewindCheerPaletteTitle,
+                                style: GoogleFonts.notoSansJp(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.accentGold,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: review.topCheerEmojis.map((item) {
+                                  return Expanded(
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        HapticFeedback.mediumImpact();
+                                        _emojiExplosionKey.currentState
+                                            ?.explode(item.emoji);
+                                      },
+                                      child: Container(
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 9,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.06),
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: AppColors.accentGold
+                                                .withValues(alpha: 0.3),
+                                          ),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              item.emoji,
+                                              style:
+                                                  const TextStyle(fontSize: 24),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              '×${item.count}',
+                                              style: GoogleFonts.orbitron(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: _cinemaWhite,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
+                      ],
+
+                      if (review.rescueRevivedCount > 0 ||
+                          review.helpedRescueCount > 0) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentGold.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color:
+                                  AppColors.accentGold.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Text('🦅', style: TextStyle(fontSize: 24)),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  review.rescueRevivedCount > 0
+                                      ? l10n.vRewindPhoenixRevivedText(
+                                          review.rescueRevivedCount,
+                                        )
+                                      : l10n.vRewindPhoenixHelpedText(
+                                          review.helpedRescueCount,
+                                        ),
+                                  style: GoogleFonts.notoSansJp(
+                                    color: _cinemaWhite,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (review.biggestSupporter != null) ...[
+                        const SizedBox(height: 12),
+                        _buildFriendBondCard(
+                          badge: 'BIGGEST SUPPORTER',
+                          friend: review.biggestSupporter!,
+                          subtitle: l10n.vRewindSupporterDesc(
+                            review.biggestSupporter!.count,
+                          ),
+                          isSent: _sentSupporterThanks,
+                          l10n: l10n,
+                          onSendThanks: () => _sendYearlyThanks(
+                            friend: review.biggestSupporter!,
+                            isMostSentTo: false,
+                          ),
+                        ),
+                      ],
+                      if (review.topCheeree != null) ...[
+                        const SizedBox(height: 12),
+                        _buildFriendBondCard(
+                          badge: 'YOUR #1 CHEEREE',
+                          friend: review.topCheeree!,
+                          subtitle: l10n.vRewindCheereeDesc(
+                            review.topCheeree!.count,
+                          ),
+                          isSent: _sentCheereeThanks,
+                          l10n: l10n,
+                          onSendThanks: () => _sendYearlyThanks(
+                            friend: review.topCheeree!,
+                            isMostSentTo: true,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-              ],
-              if (review.biggestSupporter != null) ...[
-                _buildFriendBondCard(
-                  badge: 'BIGGEST SUPPORTER',
-                  friend: review.biggestSupporter!,
-                  subtitle: l10n.vRewindSupporterDesc(
-                    review.biggestSupporter!.count,
-                  ),
-                  isSent: _sentSupporterThanks,
-                  l10n: l10n,
-                  onSendThanks: () => _sendYearlyThanks(
-                    friend: review.biggestSupporter!,
-                    isMostSentTo: false,
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (review.topCheeree != null)
-                _buildFriendBondCard(
-                  badge: 'YOUR #1 CHEEREE',
-                  friend: review.topCheeree!,
-                  subtitle: l10n.vRewindCheereeDesc(review.topCheeree!.count),
-                  isSent: _sentCheereeThanks,
-                  l10n: l10n,
-                  onSendThanks: () => _sendYearlyThanks(
-                    friend: review.topCheeree!,
-                    isMostSentTo: true,
-                  ),
-                ),
-              const Spacer(),
+              ),
             ],
           ),
         );
@@ -2342,12 +3062,15 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
               CircleAvatar(
                 radius: 22,
                 backgroundColor: AppColors.accentGold.withValues(alpha: 0.2),
-                backgroundImage: (friend.photoUrl != null && friend.photoUrl!.isNotEmpty)
-                    ? CachedNetworkImageProvider(friend.photoUrl!)
-                    : null,
+                backgroundImage:
+                    (friend.photoUrl != null && friend.photoUrl!.isNotEmpty)
+                        ? CachedNetworkImageProvider(friend.photoUrl!)
+                        : null,
                 child: (friend.photoUrl == null || friend.photoUrl!.isEmpty)
                     ? Text(
-                        friend.name.isNotEmpty ? friend.name[0].toUpperCase() : 'V',
+                        friend.name.isNotEmpty
+                            ? friend.name[0].toUpperCase()
+                            : 'V',
                         style: GoogleFonts.outfit(
                           color: AppColors.accentGold,
                           fontWeight: FontWeight.w800,
@@ -2404,7 +3127,9 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                 color: isSent ? _cinemaSubtle : AppColors.accentGold,
               ),
               label: Text(
-                isSent ? l10n.vRewindThanksSent : l10n.vRewindSendThanks(widget.year),
+                isSent
+                    ? l10n.vRewindThanksSent
+                    : l10n.vRewindSendThanks(widget.year),
                 style: GoogleFonts.notoSansJp(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -2429,24 +3154,26 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
   }
 
   // ════════════════════════════════════════════════════════════════
-  // Slide 8: FINALE（3D称号カード・Gemini総評・シェアスタジオ遷移）
+  // Slide 9: FINALE（長押し点火儀式 → 3Dチルト＆ゴールド・フォイル称号カード）
   // ════════════════════════════════════════════════════════════════
   Widget _buildFinaleSlide(YearlyReview review, AppLocalizations l10n) {
-    final isJa = Localizations.localeOf(context).languageCode == 'ja';
-    final narrative = review.narrativeForLocale(isJa);
-    final nextTheme = review.nextYearThemeForLocale(isJa);
+    // 初回到達時は「長押し点火儀式（HOLD TO IGNITE）」で感情のピークを作る
+    if (!_finaleIgnited) {
+      return VRewindIgniteRitual(
+        year: review.year,
+        onIgnited: _handleFinaleIgnited,
+      );
+    }
 
     return AnimatedBuilder(
       animation: _slideAnimController,
       builder: (context, _) {
         final t = Curves.easeOutBack.transform(
-          (_slideAnimController.value * 1.15).clamp(0.0, 1.0),
+          (_slideAnimController.value * 1.1).clamp(0.0, 1.0),
         );
-        // 3D フリップ演出（Y軸回転: 90度 -> 0度）
-        final angle = (1 - t.clamp(0.0, 1.0)) * (math.pi / 2);
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(22, 82, 22, 20),
+          padding: const EdgeInsets.fromLTRB(22, 82, 22, 18),
           child: Column(
             children: [
               Text(
@@ -2458,147 +3185,21 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                   letterSpacing: 2.5,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Expanded(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    children: [
-                      // 3D反転で登場する称号カード
-                      Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.0012)
-                          ..rotateY(angle),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(22),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xFF28200D),
-                                Color(0xFF12100B),
-                                Color(0xFF1F190D),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: AppColors.accentGold,
-                              width: 1.8,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.accentGold.withValues(alpha: 0.25),
-                                blurRadius: 28,
-                                offset: const Offset(0, 10),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                _archetypeIcon(review.archetype.id),
-                                color: AppColors.accentGold,
-                                size: 44,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                review.archetype.titleEn,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.orbitron(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.accentGold,
-                                  letterSpacing: 1.8,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isJa
-                                    ? review.archetype.titleJa
-                                    : review.archetype.subtitleEn,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.notoSansJp(
-                                  fontSize: isJa ? 17 : 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: _cinemaWhite,
-                                ),
-                              ),
-                              if (isJa) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  review.archetype.subtitleJa,
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.notoSansJp(
-                                    fontSize: 12,
-                                    color: _cinemaSubtle,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              Divider(
-                                color: AppColors.accentGold.withValues(alpha: 0.25),
-                                height: 1,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                narrative,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.notoSansJp(
-                                  fontSize: 13.5,
-                                  color: _cinemaWhite.withValues(alpha: 0.94),
-                                  height: 1.7,
-                                ),
-                              ),
-                            ],
-                          ),
+                child: Center(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Transform.scale(
+                      scale: 0.88 + 0.12 * t,
+                      child: Opacity(
+                        opacity: t.clamp(0.0, 1.0),
+                        child: VRewindCollectibleCard(
+                          review: review,
+                          archetypeIcon: _archetypeIcon(review.archetype.id),
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      // 来年へのワンテーマ
-                      if (nextTheme.isNotEmpty)
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _cinemaSurface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'NEXT CHAPTER — ${review.year + 1}',
-                                style: GoogleFonts.orbitron(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.accentGold,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                nextTheme,
-                                style: GoogleFonts.notoSansJp(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: _cinemaWhite,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -2629,7 +3230,6 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
                 ),
               ),
               const SizedBox(height: 10),
-              // もう一度見る＆閉じる
               Row(
                 children: [
                   Expanded(
@@ -2762,7 +3362,16 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
       const names = ['', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日', '日曜日'];
       return names[day];
     }
-    const names = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const names = [
+      '',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
     return names[day];
   }
 
@@ -2781,21 +3390,29 @@ class _VRewindScreenState extends ConsumerState<VRewindScreen>
     }
   }
 
-  String? _buildTriviaLine(YearlyReview review, AppLocalizations l10n) {
-    final type = review.triviaType;
-    final val = review.triviaValue;
-    if (type == null || val == null || val.isEmpty) return null;
+  String? _formatTriviaItem(YearlyTriviaItem item, AppLocalizations l10n) {
     final isJa = Localizations.localeOf(context).languageCode == 'ja';
-    switch (type) {
+    switch (item.type) {
       case 'earliest_morning':
-        final dateStr = _formatYmdDisplay(review.triviaMeta, isJa) ?? '';
-        return l10n.vRewindTriviaEarliest(dateStr, val);
+        final dateStr = _formatYmdDisplay(item.meta, isJa) ?? '';
+        return l10n.vRewindTriviaEarliest(dateStr, item.value);
+      case 'latest_night':
+        final dateStr = _formatYmdDisplay(item.meta, isJa) ?? '';
+        return l10n.vRewindTriviaLatestNight(dateStr, item.value);
+      case 'most_unstoppable_day':
+        final dateStr = _formatYmdDisplay(item.meta, isJa) ?? '';
+        return l10n.vRewindTriviaUnstoppableDay(
+          dateStr,
+          int.tryParse(item.value) ?? 2,
+        );
       case 'top_runner':
-        return l10n.vRewindTriviaTopRunner(int.tryParse(val) ?? 1);
+        return l10n.vRewindTriviaTopRunner(int.tryParse(item.value) ?? 1);
       case 'wearable_instant':
-        return l10n.vRewindTriviaWearable(int.tryParse(val) ?? 1);
+        return l10n.vRewindTriviaWearable(int.tryParse(item.value) ?? 1);
       case 'global_sharer':
-        return l10n.vRewindTriviaGlobal(int.tryParse(val) ?? 1);
+        return l10n.vRewindTriviaGlobal(int.tryParse(item.value) ?? 1);
+      case 'season_badges':
+        return l10n.vRewindTriviaSeasonBadges(int.tryParse(item.value) ?? 1);
       default:
         return null;
     }

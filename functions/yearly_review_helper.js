@@ -7,8 +7,9 @@
 
 const DEFAULT_TZ_OFFSET_MINUTES = 9 * 60; // Asia/Tokyo (UTC+9)
 const MAX_MOSAIC_IMAGES = 12;
+const MAX_FLASHBACK_PHOTOS = 24;
 const MAX_TOP_BGMS = 8;
-const YEARLY_REVIEW_SCHEMA_VERSION = 2;
+const YEARLY_REVIEW_SCHEMA_VERSION = 3;
 
 /**
  * Date または Firestore Timestamp / ISO文字列 / ミリ秒を Date に安全変換する
@@ -244,6 +245,96 @@ function selectMosaicImages(publicImagePosts, tzOffsetMinutes) {
 }
 
 /**
+ * フラッシュバック・リール用に最大24枚の公開写真スナップショットを
+ * 月バランスよく抽出し、時系列昇順（1月→12月）で返す
+ * （プライバシー保護のため呼び出し元で isSecret を事前除外すること）
+ * @param {Array<Object>} publicImagePosts
+ * @param {number} tzOffsetMinutes
+ * @returns {Array<{postId: string, imageUrl: string, thumbnailUrl: string, dateYmd: string|null, taskName: string, caption: string|null}>}
+ */
+function selectFlashbackPhotos(publicImagePosts, tzOffsetMinutes) {
+  if (!Array.isArray(publicImagePosts) || publicImagePosts.length === 0) {
+    return [];
+  }
+
+  // 月ごとにスコア順（リアクション＋絵文字＋キャプション有無）でバケット化
+  const buckets = new Map();
+  for (const post of publicImagePosts) {
+    const createdAt = toDateSafe(post.createdAt);
+    if (!createdAt) continue;
+    const url = post.imageUrl || post.thumbnailUrl;
+    if (!url) continue;
+    const month = shiftToLocalDate(createdAt, tzOffsetMinutes).getUTCMonth();
+    const captionBonus = post.caption && String(post.caption).trim().length > 0 ? 2 : 0;
+    const score = (Number(post.reactionCount) || 0) + countEmojiReactions(post) * 3 + captionBonus;
+    if (!buckets.has(month)) buckets.set(month, []);
+    buckets.get(month).push({ post, createdAt, score });
+  }
+
+  for (const arr of buckets.values()) {
+    arr.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
+  }
+
+  // 各月からラウンドロビンで均等に最大24枚をピックアップ
+  const months = [...buckets.keys()].sort((a, b) => a - b);
+  const picked = [];
+  const usedUrls = new Set();
+  let round = 0;
+  while (picked.length < MAX_FLASHBACK_PHOTOS) {
+    let addedInRound = false;
+    for (const m of months) {
+      const list = buckets.get(m);
+      if (round < list.length) {
+        const entry = list[round];
+        const url = entry.post.imageUrl || entry.post.thumbnailUrl;
+        if (url && !usedUrls.has(url)) {
+          usedUrls.add(url);
+          picked.push(entry);
+          addedInRound = true;
+          if (picked.length >= MAX_FLASHBACK_PHOTOS) break;
+        }
+      }
+    }
+    if (!addedInRound) break;
+    round += 1;
+  }
+
+  // 映画のフラッシュバックとして1月→12月の時系列順に並べ替える
+  picked.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+  return picked.map(({ post, createdAt }) => {
+    const rawCaption = post.caption ? String(post.caption).trim() : "";
+    const trimmedCaption = rawCaption.length > 60 ? `${rawCaption.slice(0, 59)}…` : rawCaption;
+    return {
+      postId: String(post.id || ""),
+      imageUrl: String(post.imageUrl || post.thumbnailUrl),
+      thumbnailUrl: String(post.thumbnailUrl || post.imageUrl),
+      dateYmd: formatLocalYmd(createdAt, tzOffsetMinutes),
+      taskName: String(post.taskName || "Hero Task"),
+      caption: trimmedCaption.length > 0 ? trimmedCaption : null,
+    };
+  });
+}
+
+/**
+ * ノーギルト設計の4段階コレクタブル・レアリティ等級を判定する
+ * （低投稿ユーザーも誇りを持てるよう、最低ランクも "ignited" と命名）
+ * @param {{ totalPosts?: number, maxStreakInYear?: number }} stats
+ * @returns {"mythic"|"platinum"|"gold"|"ignited"}
+ */
+function determineRarityTier(stats = {}) {
+  const totalPosts = Number(stats.totalPosts) || 0;
+  const maxStreak = Number(stats.maxStreakInYear) || 0;
+  if (totalPosts >= 150 || maxStreak >= 30) return "mythic";
+  if (totalPosts >= 50 || maxStreak >= 14) return "platinum";
+  if (totalPosts >= 10) return "gold";
+  return "ignited";
+}
+
+/**
  * 集計結果から決定論的に8種類のアーキタイプ（2026年の称号）を決定する
  * @param {Object} stats
  * @returns {{ id: string, titleEn: string, titleJa: string, subtitleEn: string, subtitleJa: string }}
@@ -381,6 +472,8 @@ function buildFallbackNarrative(stats, archetype) {
       narrativeEn: `${year} isn't over yet. One single proof photo can ignite the momentum for all of ${nextYear}.`,
       nextYearThemeJa: "まずは1日2分、最初の火を灯す",
       nextYearThemeEn: "Start with 2 minutes and spark your first flame",
+      cardOneLinerJa: "物語は、最初の一枚から動き出す。",
+      cardOneLinerEn: "Every legend begins with a single spark.",
     };
   }
 
@@ -392,6 +485,8 @@ function buildFallbackNarrative(stats, archetype) {
       narrativeEn: `${taskPartEn}your ${stats.totalPosts} victories prove you conquered the hardest step of all—beginning. The spark you lit in ${year} is ready to roar in ${nextYear}.`,
       nextYearThemeJa: topTask ? `『${topTask}』を最初の7日間つなぐ` : "週3回の小さな勝利を積み上げる",
       nextYearThemeEn: topTask ? `Carry "${topTask}" through your first 7-day streak` : "Stack 3 small victories every week",
+      cardOneLinerJa: "最初の一歩を超えた、覚醒の序章。",
+      cardOneLinerEn: "Day One conquered. The fire has begun.",
     };
   }
 
@@ -405,6 +500,8 @@ function buildFallbackNarrative(stats, archetype) {
     narrativeEn: `${taskMentionEn}you showed up across ${stats.activeDays} days for ${stats.totalPosts} victories in ${year}, ${streakMentionEn}proving yourself a true ${archetype.titleEn}.`,
     nextYearThemeJa: topTask ? `『${topTask}』を武器に、${nextYear}年はさらに高みへ` : `${nextYear}年は自分の黄金タイムを味方につける`,
     nextYearThemeEn: topTask ? `Take "${topTask}" to the next level in ${nextYear}` : `Own your golden hours throughout ${nextYear}`,
+    cardOneLinerJa: `${stats.totalPosts}回の勝利が刻んだ、揺るぎない進化。`,
+    cardOneLinerEn: `${stats.totalPosts} victories forged into unstoppable momentum.`,
   };
 }
 
@@ -464,6 +561,9 @@ function aggregateYearlyReviewData({
   let earliestTimeMinutes = null;
   let earliestPostTime = null;
   let earliestPostDate = null;
+  let latestNightScore = null;
+  let latestNightTime = null;
+  let latestNightDate = null;
 
   let totalVFireReceived = 0;
   let totalEmojiReceived = 0;
@@ -471,14 +571,19 @@ function aggregateYearlyReviewData({
   // プライバシー保護：シークレット投稿はタスクランキング・写真選定・BGM集計から除外する
   const nonSecretPosts = [];
   const taskCounts = new Map();
+  const h1TaskCounts = new Map();
+  const h2TaskCounts = new Map();
   const categoryCounts = new Map();
   const bgmMap = new Map();
+  const postsPerDay = new Map();
+  const cheerEmojiCounts = new Map();
 
   for (const post of yearPosts) {
     const createdAt = post._createdAtDate;
     const local = shiftToLocalDate(createdAt, tzOffsetMinutes);
     const ymd = formatLocalYmd(createdAt, tzOffsetMinutes);
     heatmapSet.add(ymd);
+    postsPerDay.set(ymd, (postsPerDay.get(ymd) || 0) + 1);
 
     const monthIdx = local.getUTCMonth(); // 0..11
     monthlyCounts[monthIdx] += 1;
@@ -505,6 +610,16 @@ function aggregateYearlyReviewData({
       }
     }
 
+    // 22:00〜03:59 の最も夜更かしな勝利時刻をトリビア候補として記録
+    if (hour >= 22 || hour < 4) {
+      const nightScore = hour >= 22 ? (hour - 22) * 60 + minute : (hour + 2) * 60 + minute;
+      if (latestNightScore === null || nightScore > latestNightScore) {
+        latestNightScore = nightScore;
+        latestNightTime = formatLocalHm(createdAt, tzOffsetMinutes);
+        latestNightDate = ymd;
+      }
+    }
+
     if (post.isSecret === true) {
       secretPostsCount += 1;
     } else {
@@ -512,6 +627,11 @@ function aggregateYearlyReviewData({
       const tName = String(post.taskName || "").trim();
       if (tName.length > 0) {
         taskCounts.set(tName, (taskCounts.get(tName) || 0) + 1);
+        if (monthIdx <= 5) {
+          h1TaskCounts.set(tName, (h1TaskCounts.get(tName) || 0) + 1);
+        } else {
+          h2TaskCounts.set(tName, (h2TaskCounts.get(tName) || 0) + 1);
+        }
       }
       const aiCat = post.aiCategory ? String(post.aiCategory).trim() : null;
       if (aiCat) {
@@ -545,6 +665,18 @@ function aggregateYearlyReviewData({
 
     totalVFireReceived += Number(post.reactionCount) || 0;
     totalEmojiReceived += countEmojiReactions(post);
+
+    // 仲間から届いた称賛絵文字（🔥以外）を集計
+    if (post.userReactions && typeof post.userReactions === "object") {
+      for (const emojiVal of Object.values(post.userReactions)) {
+        if (typeof emojiVal === "string") {
+          const trimmed = emojiVal.trim();
+          if (trimmed.length > 0 && trimmed !== "🔥") {
+            cheerEmojiCounts.set(trimmed, (cheerEmojiCounts.get(trimmed) || 0) + 1);
+          }
+        }
+      }
+    }
   }
 
   const heatmapDates = [...heatmapSet].sort();
@@ -664,6 +796,50 @@ function aggregateYearlyReviewData({
   }
 
   const mosaicImageUrls = selectMosaicImages(publicImagePosts, tzOffsetMinutes);
+  const flashbackPhotos = selectFlashbackPhotos(publicImagePosts, tzOffsetMinutes);
+
+  // 前半（1〜6月）→ 後半（7〜12月）の主力タスク進化ストーリー
+  const topH1 = [...h1TaskCounts.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+  const topH2 = [...h2TaskCounts.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+  const halfYearShift =
+    topH1 && topH2
+      ? {
+          firstHalfTask: topH1[0],
+          firstHalfCount: topH1[1],
+          secondHalfTask: topH2[0],
+          secondHalfCount: topH2[1],
+          evolved: topH1[0] !== topH2[0],
+        }
+      : null;
+
+  // 仲間から届いた称賛絵文字 TOP 3
+  const topCheerEmojis = [...cheerEmojiCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([emoji, count]) => ({ emoji, count }));
+
+  // 非シークレット投稿の印象的なキャプション抜粋（最大3件・AI総評用）
+  const captionCandidates = [originPostRaw, legendPostRaw, latestPostRaw, ...nonSecretPosts];
+  const memorableCaptions = [];
+  const seenCaptions = new Set();
+  for (const post of captionCandidates) {
+    if (!post || post.isSecret === true || !post.caption) continue;
+    const text = String(post.caption).trim();
+    if (text.length < 3 || seenCaptions.has(text)) continue;
+    seenCaptions.add(text);
+    memorableCaptions.push(text.length > 60 ? `${text.slice(0, 59)}…` : text);
+    if (memorableCaptions.length >= 3) break;
+  }
+
+  // 1日最多タスク達成日（2回以上の日のみ対象）
+  let mostUnstoppableDayYmd = null;
+  let mostUnstoppableDayCount = 0;
+  for (const [ymd, cnt] of postsPerDay.entries()) {
+    if (cnt > mostUnstoppableDayCount) {
+      mostUnstoppableDayCount = cnt;
+      mostUnstoppableDayYmd = ymd;
+    }
+  }
 
   // ── 通知ベースの仲間との絆・救済・トップランナー集計 ──
   const sentByUid = new Map();
@@ -742,7 +918,72 @@ function aggregateYearlyReviewData({
   const biggestSupporter = pickTopFriend(receivedByUid);
   const topCheeree = pickTopFriend(sentByUid);
 
-  // ── パーソナル・トリビア1行選出 ──
+  // ── パーソナル・トリビア選出（旧単一フィールド互換＋複数配列 triviaItems）──
+  const triviaItems = [];
+  if (earliestPostTime && earliestTimeMinutes !== null && earliestTimeMinutes <= 9 * 60) {
+    triviaItems.push({
+      type: "earliest_morning",
+      value: earliestPostTime,
+      meta: earliestPostDate,
+    });
+  }
+  if (mostUnstoppableDayCount >= 2 && mostUnstoppableDayYmd) {
+    triviaItems.push({
+      type: "most_unstoppable_day",
+      value: String(mostUnstoppableDayCount),
+      meta: mostUnstoppableDayYmd,
+    });
+  }
+  if (latestNightTime && latestNightDate) {
+    triviaItems.push({
+      type: "latest_night",
+      value: latestNightTime,
+      meta: latestNightDate,
+    });
+  }
+  if (topRunnerCount >= 2) {
+    triviaItems.push({
+      type: "top_runner",
+      value: String(topRunnerCount),
+      meta: null,
+    });
+  }
+  if (wearablePostsCount >= 1) {
+    triviaItems.push({
+      type: "wearable_instant",
+      value: String(wearablePostsCount),
+      meta: null,
+    });
+  }
+  if (publicPostsCount >= 5) {
+    triviaItems.push({
+      type: "global_sharer",
+      value: String(publicPostsCount),
+      meta: null,
+    });
+  }
+  const ownedBadgesCount = Array.isArray(userData.ownedBadges) ? userData.ownedBadges.length : 0;
+  const seasonCount = Array.isArray(userData.processedSeasonTaskIds)
+    ? userData.processedSeasonTaskIds.length
+    : 0;
+  const badgeOrSeasonTotal = Math.max(ownedBadgesCount, seasonCount);
+  if (badgeOrSeasonTotal >= 1) {
+    triviaItems.push({
+      type: "season_badges",
+      value: String(badgeOrSeasonTotal),
+      meta: null,
+    });
+  }
+  if (triviaItems.length === 0 && earliestPostTime) {
+    triviaItems.push({
+      type: "earliest_morning",
+      value: earliestPostTime,
+      meta: earliestPostDate,
+    });
+  }
+  const finalTriviaItems = triviaItems.slice(0, 4);
+
+  // 旧バージョン（v2）クライアント向け単一トリビアフィールド（後方互換維持）
   let triviaType = null;
   let triviaValue = null;
   let triviaMeta = null;
@@ -765,6 +1006,9 @@ function aggregateYearlyReviewData({
     triviaMeta = earliestPostDate;
   }
 
+  const rarityTier = determineRarityTier({ totalPosts, maxStreakInYear });
+  const asOfDateYmd = finalized ? `${year}-12-31` : formatLocalYmd(nowUtc, tzOffsetMinutes);
+
   const baseStats = {
     schemaVersion: YEARLY_REVIEW_SCHEMA_VERSION,
     year,
@@ -773,6 +1017,8 @@ function aggregateYearlyReviewData({
     userHandle: userData.userId || userData.username || "",
     mode,
     isFinalized: finalized,
+    asOfDateYmd,
+    rarityTier,
     totalPosts,
     secretPostsCount,
     publicPostsCount,
@@ -793,17 +1039,22 @@ function aggregateYearlyReviewData({
     triviaType,
     triviaValue,
     triviaMeta,
+    triviaItems: finalTriviaItems,
     topTasks,
+    halfYearShift,
     categoryBreakdown,
     originPost: buildHighlightPostSnapshot(originPostRaw, tzOffsetMinutes),
     latestPost: buildHighlightPostSnapshot(latestPostRaw, tzOffsetMinutes),
     evolutionDays,
     legendPost: buildHighlightPostSnapshot(legendPostRaw, tzOffsetMinutes),
     mosaicImageUrls,
+    flashbackPhotos,
+    memorableCaptions,
     topBgm,
     topBgms,
     totalVFireReceived,
     totalEmojiReceived,
+    topCheerEmojis,
     totalVFireSent,
     biggestSupporter,
     topCheeree,
@@ -822,6 +1073,8 @@ function aggregateYearlyReviewData({
     aiNarrativeEn: fallbackNarrative.narrativeEn,
     aiNextYearThemeJa: fallbackNarrative.nextYearThemeJa,
     aiNextYearThemeEn: fallbackNarrative.nextYearThemeEn,
+    cardOneLinerJa: fallbackNarrative.cardOneLinerJa,
+    cardOneLinerEn: fallbackNarrative.cardOneLinerEn,
     isAiGenerated: false,
   };
 }
@@ -835,6 +1088,8 @@ module.exports = {
   getYearUtcBounds,
   isYearFinalized,
   calculateLongestStreakFromDates,
+  selectFlashbackPhotos,
+  determineRarityTier,
   determineArchetype,
   buildFallbackNarrative,
   aggregateYearlyReviewData,

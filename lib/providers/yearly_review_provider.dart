@@ -215,17 +215,46 @@ YearlyReview aggregatePostsLocallyForFallback({
 
   final nonSecretPosts = <Post>[];
   final taskCounts = <String, int>{};
+  final h1TaskCounts = <String, int>{};
+  final h2TaskCounts = <String, int>{};
   final bgmCounts = <String, YearlyBgmHighlight>{};
+  final postsPerDay = <String, int>{};
+  final cheerEmojiCounts = <String, int>{};
+  int? earliestMins;
+  String? earliestTime;
+  String? earliestDate;
+  int? latestNightScore;
+  String? latestNightTime;
+  String? latestNightDate;
 
   for (final p in yearPosts) {
     final dt = p.createdAt;
     final ymd =
         '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
     heatmapSet.add(ymd);
+    postsPerDay[ymd] = (postsPerDay[ymd] ?? 0) + 1;
     monthlyCounts[dt.month - 1] += 1;
     weekdayCounts[dt.weekday] = (weekdayCounts[dt.weekday] ?? 0) + 1;
 
     final h = dt.hour;
+    final hm = '${h.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    if (h >= 4 && h < 12) {
+      final mins = h * 60 + dt.minute;
+      if (earliestMins == null || mins < earliestMins) {
+        earliestMins = mins;
+        earliestTime = hm;
+        earliestDate = ymd;
+      }
+    }
+    if (h >= 22 || h < 4) {
+      final score = h >= 22 ? (h - 22) * 60 + dt.minute : (h + 2) * 60 + dt.minute;
+      if (latestNightScore == null || score > latestNightScore) {
+        latestNightScore = score;
+        latestNightTime = hm;
+        latestNightDate = ymd;
+      }
+    }
+
     if (h >= 5 && h < 12) {
       timeRangeCounts['morning'] = timeRangeCounts['morning']! + 1;
     } else if (h >= 12 && h < 18) {
@@ -243,6 +272,11 @@ YearlyReview aggregatePostsLocallyForFallback({
       final tName = p.taskName.trim();
       if (tName.isNotEmpty) {
         taskCounts[tName] = (taskCounts[tName] ?? 0) + 1;
+        if (dt.month <= 6) {
+          h1TaskCounts[tName] = (h1TaskCounts[tName] ?? 0) + 1;
+        } else {
+          h2TaskCounts[tName] = (h2TaskCounts[tName] ?? 0) + 1;
+        }
       }
       if (p.bgmTitle != null && p.bgmUrl != null && p.bgmUrl!.isNotEmpty) {
         final key = '${p.bgmTitle}__${p.bgmArtist ?? ''}';
@@ -262,6 +296,12 @@ YearlyReview aggregatePostsLocallyForFallback({
     final emojiCount = p.userReactions.values.where((v) => v != '🔥').length;
     totalEmojiReceived +=
         emojiCount > p.emojiReactedUserIds.length ? emojiCount : p.emojiReactedUserIds.length;
+    for (final v in p.userReactions.values) {
+      final trimmed = v.trim();
+      if (trimmed.isNotEmpty && trimmed != '🔥') {
+        cheerEmojiCounts[trimmed] = (cheerEmojiCounts[trimmed] ?? 0) + 1;
+      }
+    }
   }
 
   final heatmapDates = heatmapSet.toList()..sort();
@@ -387,6 +427,105 @@ YearlyReview aggregatePostsLocallyForFallback({
       .take(12)
       .toList();
 
+  // フラッシュバック用写真スナップショット（時系列昇順・最大24枚・シークレット除外済み）
+  final flashbackPhotos = <YearlyFlashbackPhoto>[];
+  final seenFlashbackUrls = <String>{};
+  final step = publicImagePosts.length <= 24 ? 1 : (publicImagePosts.length / 24).ceil();
+  for (int i = 0; i < publicImagePosts.length && flashbackPhotos.length < 24; i += step) {
+    final p = publicImagePosts[i];
+    final img = p.imageUrl ?? p.thumbnailUrl ?? '';
+    if (img.isEmpty || seenFlashbackUrls.contains(img)) continue;
+    seenFlashbackUrls.add(img);
+    final dt = p.createdAt;
+    final ymd =
+        '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    final rawCap = p.caption?.trim();
+    flashbackPhotos.add(
+      YearlyFlashbackPhoto(
+        postId: p.id,
+        imageUrl: img,
+        thumbnailUrl: p.thumbnailUrl ?? img,
+        dateYmd: ymd,
+        taskName: p.taskName,
+        caption: (rawCap != null && rawCap.isNotEmpty) ? rawCap : null,
+      ),
+    );
+  }
+
+  final sortedCheerEmojis = cheerEmojiCounts.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  final topCheerEmojis = sortedCheerEmojis
+      .take(3)
+      .map((e) => YearlyEmojiRank(emoji: e.key, count: e.value))
+      .toList();
+
+  final sortedH1 = h1TaskCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final sortedH2 = h2TaskCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final halfYearShift = (sortedH1.isNotEmpty && sortedH2.isNotEmpty)
+      ? YearlyHalfShift(
+          firstHalfTask: sortedH1.first.key,
+          firstHalfCount: sortedH1.first.value,
+          secondHalfTask: sortedH2.first.key,
+          secondHalfCount: sortedH2.first.value,
+          evolved: sortedH1.first.key != sortedH2.first.key,
+        )
+      : null;
+
+  final triviaItems = <YearlyTriviaItem>[];
+  if (earliestTime != null && earliestMins != null && earliestMins <= 9 * 60) {
+    triviaItems.add(
+      YearlyTriviaItem(
+        type: 'earliest_morning',
+        value: earliestTime,
+        meta: earliestDate,
+      ),
+    );
+  }
+  String? bestDayYmd;
+  int bestDayCount = 0;
+  postsPerDay.forEach((k, v) {
+    if (v > bestDayCount) {
+      bestDayCount = v;
+      bestDayYmd = k;
+    }
+  });
+  if (bestDayCount >= 2 && bestDayYmd != null) {
+    triviaItems.add(
+      YearlyTriviaItem(
+        type: 'most_unstoppable_day',
+        value: '$bestDayCount',
+        meta: bestDayYmd,
+      ),
+    );
+  }
+  if (latestNightTime != null && latestNightDate != null) {
+    triviaItems.add(
+      YearlyTriviaItem(
+        type: 'latest_night',
+        value: latestNightTime,
+        meta: latestNightDate,
+      ),
+    );
+  }
+  if (publicPostsCount >= 5) {
+    triviaItems.add(
+      YearlyTriviaItem(
+        type: 'global_sharer',
+        value: '$publicPostsCount',
+      ),
+    );
+  }
+
+  final nowLocal = DateTime.now();
+  final isFinalized = nowLocal.year > year;
+  final asOfDateYmd = isFinalized
+      ? '$year-12-31'
+      : '${nowLocal.year.toString().padLeft(4, '0')}-${nowLocal.month.toString().padLeft(2, '0')}-${nowLocal.day.toString().padLeft(2, '0')}';
+  final rarityTier = YearlyReview.computeRarityTier(
+    totalPosts: totalPosts,
+    maxStreakInYear: maxStreakInYear,
+  );
+
   final sortedBgms = bgmCounts.values.toList()..sort((a, b) => b.count.compareTo(a.count));
   final topBgms = <YearlyBgmHighlight>[];
   final seenBgmUrls = <String>{};
@@ -437,7 +576,9 @@ YearlyReview aggregatePostsLocallyForFallback({
     username: username,
     userHandle: userHandle,
     mode: mode,
-    isFinalized: DateTime.now().year > year,
+    isFinalized: isFinalized,
+    asOfDateYmd: asOfDateYmd,
+    rarityTier: rarityTier,
     totalPosts: totalPosts,
     secretPostsCount: secretPostsCount,
     publicPostsCount: publicPostsCount,
@@ -452,16 +593,20 @@ YearlyReview aggregatePostsLocallyForFallback({
     mostActiveDayOfWeek: mostActiveDayOfWeek,
     mostActiveDayCount: mostActiveDayCount,
     goldenTimeRange: goldenTimeRange,
+    triviaItems: triviaItems.take(4).toList(),
     topTasks: topTasks,
+    halfYearShift: halfYearShift,
     originPost: toHighlight(originRaw),
     latestPost: toHighlight(latestRaw),
     evolutionDays: evolutionDays,
     legendPost: toHighlight(legendRaw),
     mosaicImageUrls: mosaicImageUrls,
+    flashbackPhotos: flashbackPhotos,
     topBgm: topBgm,
     topBgms: topBgms,
     totalVFireReceived: totalVFireReceived,
     totalEmojiReceived: totalEmojiReceived,
+    topCheerEmojis: topCheerEmojis,
     archetype: archetype,
     aiNarrativeJa: narrativeJa,
     aiNarrativeEn: narrativeEn,
@@ -471,6 +616,12 @@ YearlyReview aggregatePostsLocallyForFallback({
     aiNextYearThemeEn: topTasks.isNotEmpty
         ? 'Carry "${topTasks.first.name}" even further in ${year + 1}'
         : 'Build an unstoppable 7-day spark in ${year + 1}',
+    cardOneLinerJa: totalPosts <= 0
+        ? '物語は、最初の一枚から動き出す。'
+        : '$totalPosts回の勝利が刻んだ、揺るぎない進化。',
+    cardOneLinerEn: totalPosts <= 0
+        ? 'Every legend begins with a single spark.'
+        : '$totalPosts victories forged into unstoppable momentum.',
     isAiGenerated: false,
     generatedAtMs: DateTime.now().millisecondsSinceEpoch,
   );

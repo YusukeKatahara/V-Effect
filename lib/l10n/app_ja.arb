@@ -1443,7 +1443,104 @@
       "count": { "type": "int" },
       "archetype": { "type": "String" }
     }
-  }
+  },
+  "vRewindAsOfDate": "{year}.01.01 — {date} 時点の記録",
+  "@vRewindAsOfDate": {
+    "placeholders": {
+      "year": { "type": "int" },
+      "date": { "type": "String" }
+    }
+  },
+  "vRewindFinalizedBadge": "{year}年 完全版",
+  "@vRewindFinalizedBadge": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindPreviewUpdateNote": "1月1日に完全版へ自動更新されます",
+  "vRewindFlashbackHeadline": "写真で駆け抜ける、あなたの{year}年",
+  "@vRewindFlashbackHeadline": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindFlashbackSub": "1枚1枚が、やり切った日の動かぬ証拠。",
+  "vRewindFlashbackReplay": "もう一度再生",
+  "vRewindSoundtrackLabel": "今年を彩ったアンセム",
+  "vRewindSoundtrackCount": "{count}回の投稿で再生",
+  "@vRewindSoundtrackCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindQuizPrompt": "今年いちばん多く積み上げた\n相棒タスクはどれ？",
+  "vRewindQuizHint": "予想をタップして開封しよう",
+  "vRewindQuizSkip": "そのまま結果を見る →",
+  "vRewindQuizHit": "ドンピシャ！自分自身をよく分かっている 🔥",
+  "vRewindQuizMiss": "意外な1位は… こちらでした！ ✨",
+  "vRewindHalfShiftEvolved": "前半は『{first}』、後半は『{second}』へ進化",
+  "@vRewindHalfShiftEvolved": {
+    "placeholders": {
+      "first": { "type": "String" },
+      "second": { "type": "String" }
+    }
+  },
+  "vRewindHalfShiftConsistent": "前半も後半も『{task}』を一貫して貫いた",
+  "@vRewindHalfShiftConsistent": {
+    "placeholders": {
+      "task": { "type": "String" }
+    }
+  },
+  "vRewindCheerPaletteTitle": "仲間から届いた称賛（タップで爆発 ✨）",
+  "vRewindIgniteTitle": "長押しして、{year}年の称号を点火",
+  "@vRewindIgniteTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindIgniteSubtitle": "1年間燃やし続けた炎を、いまひとつに。",
+  "vRewindIgniteCharging": "点火中… そのまま長押し！",
+  "vRewindIgniteSkip": "タップしてすぐ開く",
+  "vRewindCardTiltHint": "ドラッグで3D傾き • タップで裏面のAI総評を読む",
+  "vRewindCardFlipFrontHint": "タップで表の称号カードに戻る",
+  "vRewindChaptersTitle": "チャプター一覧",
+  "vRewindChapterOpening": "オープニング",
+  "vRewindChapterVolume": "勝利の総量＆ヒートマップ",
+  "vRewindChapterRhythm": "季節・リズム＆アンセム曲",
+  "vRewindChapterTasks": "相棒タスク予想＆TOP3",
+  "vRewindChapterFlashback": "フラッシュバック・リール",
+  "vRewindChapterEvolution": "成長比較（最初 vs いま）",
+  "vRewindChapterLegend": "殿堂入りの1枚",
+  "vRewindChapterBonds": "仲間との絆＆称賛パレット",
+  "vRewindChapterFinale": "2026年の称号＆AI総評",
+  "vRewindTriviaLatestNight": "今年いちばん夜遅くまで戦った記録：{date} {time}",
+  "@vRewindTriviaLatestNight": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "vRewindTriviaUnstoppableDay": "1日で最も燃えた日：{date}（計{count}回達成！）",
+  "@vRewindTriviaUnstoppableDay": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindTriviaSeasonBadges": "獲得した限定バッジ・シーズン達成：{count}個",
+  "@vRewindTriviaSeasonBadges": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindCardReceipt": "レシート",
+  "vRewindCardArchetype": "称号カード",
+  "vRewindCardPhotoOverlay": "写真重ね",
+  "vRewindShareShowId": "@ID表示",
+  "vRewindShareTapPhotoHint": "カード内の写真をタップして差し替えできます",
+  "vRewindShareSwapPhotoTitle": "差し替える写真を選ぶ",
+  "vRewindSharePickFromGallery": "カメラロールから選ぶ",
+  "vRewindShareThisSlide": "この章をシェア"
 }
 
 

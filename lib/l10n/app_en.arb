@@ -1443,6 +1443,103 @@
       "count": { "type": "int" },
       "archetype": { "type": "String" }
     }
-  }
+  },
+  "vRewindAsOfDate": "Records from {year}.01.01 — {date}",
+  "@vRewindAsOfDate": {
+    "placeholders": {
+      "year": { "type": "int" },
+      "date": { "type": "String" }
+    }
+  },
+  "vRewindFinalizedBadge": "{year} FINAL EDITION",
+  "@vRewindFinalizedBadge": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindPreviewUpdateNote": "Auto-updates to Final Edition on Jan 1",
+  "vRewindFlashbackHeadline": "Your {year}, flashed in proof",
+  "@vRewindFlashbackHeadline": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindFlashbackSub": "Every single frame is undeniable proof you showed up.",
+  "vRewindFlashbackReplay": "Replay reel",
+  "vRewindSoundtrackLabel": "YOUR ANTHEM OF THE YEAR",
+  "vRewindSoundtrackCount": "Played on {count} victories",
+  "@vRewindSoundtrackCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindQuizPrompt": "Which Hero Task did you\nstack the most this year?",
+  "vRewindQuizHint": "Tap your guess to unlock",
+  "vRewindQuizSkip": "Reveal now →",
+  "vRewindQuizHit": "Spot on! You know your own grit 🔥",
+  "vRewindQuizMiss": "Plot twist — your true #1 was... ✨",
+  "vRewindHalfShiftEvolved": "Evolved from \"{first}\" (H1) to \"{second}\" (H2)",
+  "@vRewindHalfShiftEvolved": {
+    "placeholders": {
+      "first": { "type": "String" },
+      "second": { "type": "String" }
+    }
+  },
+  "vRewindHalfShiftConsistent": "Unwavering loyalty to \"{task}\" all year",
+  "@vRewindHalfShiftConsistent": {
+    "placeholders": {
+      "task": { "type": "String" }
+    }
+  },
+  "vRewindCheerPaletteTitle": "CHEER PALETTE (TAP TO POP ✨)",
+  "vRewindIgniteTitle": "Hold to ignite your {year} archetype",
+  "@vRewindIgniteTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "vRewindIgniteSubtitle": "Gather every flame you lit this year into one.",
+  "vRewindIgniteCharging": "Igniting... keep holding!",
+  "vRewindIgniteSkip": "Tap to reveal",
+  "vRewindCardTiltHint": "Drag to tilt 3D • Tap to flip for AI story",
+  "vRewindCardFlipFrontHint": "Tap to return to card front",
+  "vRewindChaptersTitle": "CHAPTERS",
+  "vRewindChapterOpening": "Opening",
+  "vRewindChapterVolume": "The Volume & Heatmap",
+  "vRewindChapterRhythm": "Rhythm & Soundtrack",
+  "vRewindChapterTasks": "Hero Task Quiz & Top 3",
+  "vRewindChapterFlashback": "Flashback Reel",
+  "vRewindChapterEvolution": "The Evolution",
+  "vRewindChapterLegend": "Legendary Moment",
+  "vRewindChapterBonds": "The Bonds & Cheers",
+  "vRewindChapterFinale": "2026 Archetype & AI Story",
+  "vRewindTriviaLatestNight": "Latest night victory: {date} at {time}",
+  "@vRewindTriviaLatestNight": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "vRewindTriviaUnstoppableDay": "Most unstoppable day: {date} ({count} wins!)",
+  "@vRewindTriviaUnstoppableDay": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindTriviaSeasonBadges": "Season milestones & badges unlocked: {count}",
+  "@vRewindTriviaSeasonBadges": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "vRewindCardReceipt": "V-RECEIPT",
+  "vRewindCardArchetype": "Archetype",
+  "vRewindCardPhotoOverlay": "Photo",
+  "vRewindShareShowId": "Show @ID",
+  "vRewindShareTapPhotoHint": "Tap any photo on the card to swap it",
+  "vRewindShareSwapPhotoTitle": "Choose a photo to swap",
+  "vRewindSharePickFromGallery": "Pick from Photos",
+  "vRewindShareThisSlide": "Share"
 }
 

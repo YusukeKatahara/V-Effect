@@ -7,14 +7,21 @@
 ## 🔄 Current Status (現在の状況)
 - **Phase:** Live in Production / Performance Optimization & Feature Enhancement
 - **⚠️ IMPORTANT:** このアプリは既にApp Storeにて正式リリース済み（本番運用中）です。未リリースの前提で回答・実装を行わないこと。
-- **Last Updated:** 2026-12-26
+- **Last Updated:** 2026-12-27
 - **Activeエージェント:** Antigravity
-- **Current Task:** Polish MY V EFFECT 2026 (Rename, Remote Config Reactive Sync, Per-Slide Multi-BGM, Hold/Toggle Pause & Cinematic Loading) (Completed)
-- **Action:** 年間振り返り機能の表示名を「MY V EFFECT 2026」へ統一し、実機検証フィードバックを全面反映。① `ForceUpdateService.configRevision` 監視とキャッシュ15分短縮により Release ビルド起動時の Remote Config 反映レースコンディションを根本解消（および週末 `WeeklyReviewBanner` 9px オーバーフロー修正）、② `SoundService` の排他BGMロック（`acquireBgmLock` / `releaseBgmLock`）で背面 `VisibilityDetector` による BGM 瞬断を解消、③ スライドごとに今年使用した思い出の BGM（最大8曲・殿堂入り投稿BGM優先）を切り替える `topBgms` / `schemaVersion: 2` へ拡張、④ 0ms反応の長押し停止＋右上 `⏸ / ▶` 一時停止トグルボタンを追加、⑤ 専用シネマティック・ローディング画面（`VRewindLoadingView`：ゴールド火の粉・二重軌道リング・4段階進行メッセージ・シマーバー）を実装。Remote Config（`yearly_review_enabled: true`）および Cloud Functions（`getYearlyReview` / `sendYearlyReviewNotification`）本番デプロイ済み、`flutter test` 全84件・`functions` テスト全23件パスを確認。
+- **Current Task:** Implement MY V EFFECT 2026 Phase 2 (Interactive Cinema Storytelling, Flashback Reel, 3D Foil Collectible Card & Share Studio 2.0) (Completed)
+- **Action:** MY V EFFECT 2026 を「参加型シネマ体験＆次世代シェアスタジオ」へ大幅アップグレード（`schemaVersion: 3`・v2完全後方互換・Firestore追加Read 0回）。① Cloud Functions (`yearly_review_helper.js`, `index.js`) を拡張し、時系列24枚の公開写真スナップショット（`flashbackPhotos`・シークレット厳格除外）・称賛絵文字TOP3（`topCheerEmojis`）・前半→後半の主力タスク進化（`halfYearShift`）・複数トリビア（深夜最遅/1日最多/シーズン実績）・ノーギルト4段階レアリティ等級（`rarityTier`）・集計基準日（`asOfDateYmd`）・強化版Gemini総評＆カード1行コピーを実装。② ストーリー本編 (`v_rewind_screen.dart` + `widgets/` 6ファイル) に常時呼吸ゴールド火の粉背景、アートワーク回転＆音波バーBGMピル、160msデバウンス＋滑らかフェードイン切替、チャプター一覧ジャンプ、相棒タスク予想クイズ、新チャプター「THE FLASHBACK REEL」、回転レコード盤アンセム曲カード、称賛絵文字タップ爆発、長押し点火儀式「HOLD TO IGNITE」、ドラッグ連動3Dチルト＆ゴールドフォイル称号カード（タップで裏面AI総評）を統合。③ シェアスタジオ 2.0 (`v_rewind_share_screen.dart`, `v_rewind_share_cards.dart`) にて全6テンプレート（総合 / V-RECEIPTレシート / 称号カード / 写真重ねオーバーレイ / V-WALL / 成長比較）・`@ID`表示ON/OFF・9:16⇄4:5比率切替・写真タップ差し替え・フッター `veffect.web.app` 統一を実現。`flutter test` 全89件・`cd functions && npm test` 全24件パス確認済み、および `firebase deploy --only functions:getYearlyReview` 本番デプロイ完了（`veffect`）。
 
 ---
 
 ## 📝 Recent Changes (直近の変更内容)
+
+### 2026-12-27 (Antigravity)
+- **Implement MY V EFFECT 2026 Phase 2: Interactive Cinema, Flashback Reel, 3D Foil Card & Share Studio 2.0 (`functions/yearly_review_helper.js`, `functions/index.js`, `functions/test_yearly_review_logic.js`, `lib/models/yearly_review.dart`, `lib/providers/yearly_review_provider.dart`, `lib/services/sound_service.dart`, `lib/screens/v_rewind/*`, `lib/l10n/app_ja.arb`, `lib/l10n/app_en.arb`, `test/yearly_review_test.dart`):**
+  - **バックエンド v3 拡張 & 超パーソナルAI総評（追加Read 0回・v2完全後方互換）:** `YEARLY_REVIEW_SCHEMA_VERSION = 3` へ更新。既存の `posts` / `notifications` / `userData` から `flashbackPhotos`（最大24枚・月バランス均等・時系列昇順・`isSecret`厳格除外）、`topCheerEmojis`（`🔥`以外の絵文字TOP3）、`halfYearShift`（1〜6月→7〜12月の主力タスク変化）、`triviaItems`（深夜最遅・1日最多・シーズン実績含む最大4件）、`memorableCaptions`、`rarityTier`（`ignited`/`gold`/`platinum`/`mythic`）、`asOfDateYmd` を算出。Gemini 2.5 Flash プロンプトを強化し `cardOneLinerJa/En` も生成。
+  - **参加型シネマ体験＆モジュラー化 (`lib/screens/v_rewind/widgets/*`):** `VRewindAmbientBackdrop`（常時呼吸ゴールド火の粉）、`VRewindAudioPill`（回転ジャケット＋踊る3本音波バー）、`VRewindChapterSheet`（非線形ジャンプ・ライト/ダーク両対応）、`VRewindTaskQuizCard`（相棒タスク予想クイズ）、`VRewindFlashbackSlide`（最大24枚の高速フラッシュバック＋0.5x/1x切替＋黄金モザイク収束）、`VRewindIgniteRitual`（1.15秒長押し点火＋振動＆`fire_tap.wav`ピッチ上昇＋黄金フラッシュ）、`VRewindCollectibleCard`（Pure Flutter 3Dドラッグチルト＋ゴールドフォイル鏡面反射＋タップ裏面反転AI総評）を新設し `v_rewind_screen.dart` へ統合。Bonds 章では称賛絵文字タップで `DopamineEmojiExplosionLayer` 爆発演出を連動、`SoundService.playBgm` に `smoothFadeIn`（450ms）を追加。
+  - **次世代シェアスタジオ 2.0 (`v_rewind_share_screen.dart`, `v_rewind_share_cards.dart`):** 全6テンプレート（総合 / 2026 V-RECEIPT レシート / 称号カード / 写真重ねオーバーレイ / V-WALL / 成長比較）を基準論理キャンバス（360×640 / 360×450 + `FittedBox`）でオーバーフローゼロ実装。プライバシー保護の `@ID表示 ON/OFF`、9:16⇄4:5 比率切替、カード内写真の1タップ差し替え（2026年公開写真候補＋カメラロール選択）、および本番LP統一フッター `veffect.web.app` を実装。
+  - **検証結果:** 日英各42キー追加＆`flutter gen-l10n`同期、対象全ファイル静的解析エラー・警告0件、`flutter test` 全89件パス（新規5件追加）、`cd functions && npm test` 全24件パス（新規1件追加）。
 
 ### 2026-12-26 (Antigravity)
 - **Polish MY V EFFECT 2026: Multi-BGM, Pause Controls, Cinematic Loading & Remote Config Fix (`force_update_service.dart`, `yearly_review_provider.dart`, `sound_service.dart`, `v_rewind_screen.dart`, `v_rewind_loading_view.dart`, `functions/yearly_review_helper.js`, `functions/index.js`, `remote_config.json`):**

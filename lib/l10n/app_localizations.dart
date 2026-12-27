@@ -5599,6 +5599,264 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'MY V EFFECT {year}！今年は計{count}回の勝利を積み上げ、称号は「{archetype}」でした🔥 #VEFFECT #MyVEffect{year}'**
   String vRewindSharePostText(int year, int count, String archetype);
+
+  /// No description provided for @vRewindAsOfDate.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}.01.01 — {date} 時点の記録'**
+  String vRewindAsOfDate(int year, String date);
+
+  /// No description provided for @vRewindFinalizedBadge.
+  ///
+  /// In ja, this message translates to:
+  /// **'{year}年 完全版'**
+  String vRewindFinalizedBadge(int year);
+
+  /// No description provided for @vRewindPreviewUpdateNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'1月1日に完全版へ自動更新されます'**
+  String get vRewindPreviewUpdateNote;
+
+  /// No description provided for @vRewindFlashbackHeadline.
+  ///
+  /// In ja, this message translates to:
+  /// **'写真で駆け抜ける、あなたの{year}年'**
+  String vRewindFlashbackHeadline(int year);
+
+  /// No description provided for @vRewindFlashbackSub.
+  ///
+  /// In ja, this message translates to:
+  /// **'1枚1枚が、やり切った日の動かぬ証拠。'**
+  String get vRewindFlashbackSub;
+
+  /// No description provided for @vRewindFlashbackReplay.
+  ///
+  /// In ja, this message translates to:
+  /// **'もう一度再生'**
+  String get vRewindFlashbackReplay;
+
+  /// No description provided for @vRewindSoundtrackLabel.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年を彩ったアンセム'**
+  String get vRewindSoundtrackLabel;
+
+  /// No description provided for @vRewindSoundtrackCount.
+  ///
+  /// In ja, this message translates to:
+  /// **'{count}回の投稿で再生'**
+  String vRewindSoundtrackCount(int count);
+
+  /// No description provided for @vRewindQuizPrompt.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年いちばん多く積み上げた\n相棒タスクはどれ？'**
+  String get vRewindQuizPrompt;
+
+  /// No description provided for @vRewindQuizHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'予想をタップして開封しよう'**
+  String get vRewindQuizHint;
+
+  /// No description provided for @vRewindQuizSkip.
+  ///
+  /// In ja, this message translates to:
+  /// **'そのまま結果を見る →'**
+  String get vRewindQuizSkip;
+
+  /// No description provided for @vRewindQuizHit.
+  ///
+  /// In ja, this message translates to:
+  /// **'ドンピシャ！自分自身をよく分かっている 🔥'**
+  String get vRewindQuizHit;
+
+  /// No description provided for @vRewindQuizMiss.
+  ///
+  /// In ja, this message translates to:
+  /// **'意外な1位は… こちらでした！ ✨'**
+  String get vRewindQuizMiss;
+
+  /// No description provided for @vRewindHalfShiftEvolved.
+  ///
+  /// In ja, this message translates to:
+  /// **'前半は『{first}』、後半は『{second}』へ進化'**
+  String vRewindHalfShiftEvolved(String first, String second);
+
+  /// No description provided for @vRewindHalfShiftConsistent.
+  ///
+  /// In ja, this message translates to:
+  /// **'前半も後半も『{task}』を一貫して貫いた'**
+  String vRewindHalfShiftConsistent(String task);
+
+  /// No description provided for @vRewindCheerPaletteTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'仲間から届いた称賛（タップで爆発 ✨）'**
+  String get vRewindCheerPaletteTitle;
+
+  /// No description provided for @vRewindIgniteTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'長押しして、{year}年の称号を点火'**
+  String vRewindIgniteTitle(int year);
+
+  /// No description provided for @vRewindIgniteSubtitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'1年間燃やし続けた炎を、いまひとつに。'**
+  String get vRewindIgniteSubtitle;
+
+  /// No description provided for @vRewindIgniteCharging.
+  ///
+  /// In ja, this message translates to:
+  /// **'点火中… そのまま長押し！'**
+  String get vRewindIgniteCharging;
+
+  /// No description provided for @vRewindIgniteSkip.
+  ///
+  /// In ja, this message translates to:
+  /// **'タップしてすぐ開く'**
+  String get vRewindIgniteSkip;
+
+  /// No description provided for @vRewindCardTiltHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'ドラッグで3D傾き • タップで裏面のAI総評を読む'**
+  String get vRewindCardTiltHint;
+
+  /// No description provided for @vRewindCardFlipFrontHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'タップで表の称号カードに戻る'**
+  String get vRewindCardFlipFrontHint;
+
+  /// No description provided for @vRewindChaptersTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'チャプター一覧'**
+  String get vRewindChaptersTitle;
+
+  /// No description provided for @vRewindChapterOpening.
+  ///
+  /// In ja, this message translates to:
+  /// **'オープニング'**
+  String get vRewindChapterOpening;
+
+  /// No description provided for @vRewindChapterVolume.
+  ///
+  /// In ja, this message translates to:
+  /// **'勝利の総量＆ヒートマップ'**
+  String get vRewindChapterVolume;
+
+  /// No description provided for @vRewindChapterRhythm.
+  ///
+  /// In ja, this message translates to:
+  /// **'季節・リズム＆アンセム曲'**
+  String get vRewindChapterRhythm;
+
+  /// No description provided for @vRewindChapterTasks.
+  ///
+  /// In ja, this message translates to:
+  /// **'相棒タスク予想＆TOP3'**
+  String get vRewindChapterTasks;
+
+  /// No description provided for @vRewindChapterFlashback.
+  ///
+  /// In ja, this message translates to:
+  /// **'フラッシュバック・リール'**
+  String get vRewindChapterFlashback;
+
+  /// No description provided for @vRewindChapterEvolution.
+  ///
+  /// In ja, this message translates to:
+  /// **'成長比較（最初 vs いま）'**
+  String get vRewindChapterEvolution;
+
+  /// No description provided for @vRewindChapterLegend.
+  ///
+  /// In ja, this message translates to:
+  /// **'殿堂入りの1枚'**
+  String get vRewindChapterLegend;
+
+  /// No description provided for @vRewindChapterBonds.
+  ///
+  /// In ja, this message translates to:
+  /// **'仲間との絆＆称賛パレット'**
+  String get vRewindChapterBonds;
+
+  /// No description provided for @vRewindChapterFinale.
+  ///
+  /// In ja, this message translates to:
+  /// **'2026年の称号＆AI総評'**
+  String get vRewindChapterFinale;
+
+  /// No description provided for @vRewindTriviaLatestNight.
+  ///
+  /// In ja, this message translates to:
+  /// **'今年いちばん夜遅くまで戦った記録：{date} {time}'**
+  String vRewindTriviaLatestNight(String date, String time);
+
+  /// No description provided for @vRewindTriviaUnstoppableDay.
+  ///
+  /// In ja, this message translates to:
+  /// **'1日で最も燃えた日：{date}（計{count}回達成！）'**
+  String vRewindTriviaUnstoppableDay(String date, int count);
+
+  /// No description provided for @vRewindTriviaSeasonBadges.
+  ///
+  /// In ja, this message translates to:
+  /// **'獲得した限定バッジ・シーズン達成：{count}個'**
+  String vRewindTriviaSeasonBadges(int count);
+
+  /// No description provided for @vRewindCardReceipt.
+  ///
+  /// In ja, this message translates to:
+  /// **'レシート'**
+  String get vRewindCardReceipt;
+
+  /// No description provided for @vRewindCardArchetype.
+  ///
+  /// In ja, this message translates to:
+  /// **'称号カード'**
+  String get vRewindCardArchetype;
+
+  /// No description provided for @vRewindCardPhotoOverlay.
+  ///
+  /// In ja, this message translates to:
+  /// **'写真重ね'**
+  String get vRewindCardPhotoOverlay;
+
+  /// No description provided for @vRewindShareShowId.
+  ///
+  /// In ja, this message translates to:
+  /// **'@ID表示'**
+  String get vRewindShareShowId;
+
+  /// No description provided for @vRewindShareTapPhotoHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'カード内の写真をタップして差し替えできます'**
+  String get vRewindShareTapPhotoHint;
+
+  /// No description provided for @vRewindShareSwapPhotoTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'差し替える写真を選ぶ'**
+  String get vRewindShareSwapPhotoTitle;
+
+  /// No description provided for @vRewindSharePickFromGallery.
+  ///
+  /// In ja, this message translates to:
+  /// **'カメラロールから選ぶ'**
+  String get vRewindSharePickFromGallery;
+
+  /// No description provided for @vRewindShareThisSlide.
+  ///
+  /// In ja, this message translates to:
+  /// **'この章をシェア'**
+  String get vRewindShareThisSlide;
 }
 
 class _AppLocalizationsDelegate

@@ -207,6 +207,135 @@ class YearlyBgmHighlight {
       };
 }
 
+/// フラッシュバック・リール＆シェア写真入替用の公開写真スナップショット
+class YearlyFlashbackPhoto {
+  final String postId;
+  final String imageUrl;
+  final String? thumbnailUrl;
+  final String? dateYmd;
+  final String taskName;
+  final String? caption;
+
+  const YearlyFlashbackPhoto({
+    required this.postId,
+    required this.imageUrl,
+    this.thumbnailUrl,
+    this.dateYmd,
+    required this.taskName,
+    this.caption,
+  });
+
+  String get bestImageUrl =>
+      imageUrl.isNotEmpty ? imageUrl : (thumbnailUrl ?? '');
+
+  factory YearlyFlashbackPhoto.fromMap(Map<String, dynamic> map) {
+    return YearlyFlashbackPhoto(
+      postId: map['postId']?.toString() ?? '',
+      imageUrl: map['imageUrl']?.toString() ?? '',
+      thumbnailUrl: map['thumbnailUrl']?.toString(),
+      dateYmd: map['dateYmd']?.toString(),
+      taskName: map['taskName']?.toString() ?? 'Hero Task',
+      caption: map['caption']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'postId': postId,
+        'imageUrl': imageUrl,
+        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+        if (dateYmd != null) 'dateYmd': dateYmd,
+        'taskName': taskName,
+        if (caption != null) 'caption': caption,
+      };
+}
+
+/// 仲間から受け取った称賛絵文字のランキング1項目
+class YearlyEmojiRank {
+  final String emoji;
+  final int count;
+
+  const YearlyEmojiRank({
+    required this.emoji,
+    required this.count,
+  });
+
+  factory YearlyEmojiRank.fromMap(Map<String, dynamic> map) {
+    return YearlyEmojiRank(
+      emoji: map['emoji']?.toString() ?? '',
+      count: (map['count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'emoji': emoji,
+        'count': count,
+      };
+}
+
+/// 前半（1〜6月）→ 後半（7〜12月）の主力タスク変化
+class YearlyHalfShift {
+  final String firstHalfTask;
+  final int firstHalfCount;
+  final String secondHalfTask;
+  final int secondHalfCount;
+  final bool evolved;
+
+  const YearlyHalfShift({
+    required this.firstHalfTask,
+    required this.firstHalfCount,
+    required this.secondHalfTask,
+    required this.secondHalfCount,
+    required this.evolved,
+  });
+
+  factory YearlyHalfShift.fromMap(Map<String, dynamic> map) {
+    final first = map['firstHalfTask']?.toString() ?? '';
+    final second = map['secondHalfTask']?.toString() ?? '';
+    return YearlyHalfShift(
+      firstHalfTask: first,
+      firstHalfCount: (map['firstHalfCount'] as num?)?.toInt() ?? 0,
+      secondHalfTask: second,
+      secondHalfCount: (map['secondHalfCount'] as num?)?.toInt() ?? 0,
+      evolved: map['evolved'] == true || (first.isNotEmpty && second.isNotEmpty && first != second),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'firstHalfTask': firstHalfTask,
+        'firstHalfCount': firstHalfCount,
+        'secondHalfTask': secondHalfTask,
+        'secondHalfCount': secondHalfCount,
+        'evolved': evolved,
+      };
+}
+
+/// パーソナル・トリビア1項目（複数チップ表示用）
+class YearlyTriviaItem {
+  final String type;
+  final String value;
+  final String? meta;
+
+  const YearlyTriviaItem({
+    required this.type,
+    required this.value,
+    this.meta,
+  });
+
+  factory YearlyTriviaItem.fromMap(Map<String, dynamic> map) {
+    return YearlyTriviaItem(
+      type: map['type']?.toString() ?? '',
+      value: map['value']?.toString() ?? '',
+      meta: map['meta']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': type,
+        'value': value,
+        if (meta != null) 'meta': meta,
+      };
+}
+
 /// 2026年の称号（アーキタイプ）情報
 class YearlyArchetype {
   final String id;
@@ -249,8 +378,8 @@ class YearlyArchetype {
 /// Firestore: `users/{uid}/yearly_reviews/{year}` および
 /// ローカルキャッシュ（SharedPreferences）と1対1で対応します。
 class YearlyReview {
-  /// 現在のスナップショットスキーマバージョン（複数BGM対応 = 2）
-  static const int currentSchemaVersion = 2;
+  /// 現在のスナップショットスキーマバージョン（Phase 2: フラッシュバック・絵文字・進化・レアリティ対応 = 3）
+  static const int currentSchemaVersion = 3;
 
   final int schemaVersion;
   final int year;
@@ -259,6 +388,8 @@ class YearlyReview {
   final String userHandle;
   final String mode; // 'zero' | 'prologue' | 'full'
   final bool isFinalized;
+  final String? asOfDateYmd;
+  final String rarityTier; // 'ignited' | 'gold' | 'platinum' | 'mythic'
   final int totalPosts;
   final int secretPostsCount;
   final int publicPostsCount;
@@ -277,17 +408,22 @@ class YearlyReview {
   final String? triviaType;
   final String? triviaValue;
   final String? triviaMeta;
+  final List<YearlyTriviaItem> triviaItems;
   final List<YearlyTaskRank> topTasks;
+  final YearlyHalfShift? halfYearShift;
   final List<YearlyCategoryShare> categoryBreakdown;
   final YearlyHighlightPost? originPost;
   final YearlyHighlightPost? latestPost;
   final int evolutionDays;
   final YearlyHighlightPost? legendPost;
   final List<String> mosaicImageUrls;
+  final List<YearlyFlashbackPhoto> flashbackPhotos;
+  final List<String> memorableCaptions;
   final YearlyBgmHighlight? topBgm;
   final List<YearlyBgmHighlight> topBgms;
   final int totalVFireReceived;
   final int totalEmojiReceived;
+  final List<YearlyEmojiRank> topCheerEmojis;
   final int totalVFireSent;
   final YearlyFriendHighlight? biggestSupporter;
   final YearlyFriendHighlight? topCheeree;
@@ -299,6 +435,8 @@ class YearlyReview {
   final String aiNarrativeEn;
   final String aiNextYearThemeJa;
   final String aiNextYearThemeEn;
+  final String cardOneLinerJa;
+  final String cardOneLinerEn;
   final bool isAiGenerated;
   final int generatedAtMs;
 
@@ -310,6 +448,8 @@ class YearlyReview {
   static const String fieldUserHandle = 'userHandle';
   static const String fieldMode = 'mode';
   static const String fieldIsFinalized = 'isFinalized';
+  static const String fieldAsOfDateYmd = 'asOfDateYmd';
+  static const String fieldRarityTier = 'rarityTier';
   static const String fieldTotalPosts = 'totalPosts';
   static const String fieldSecretPostsCount = 'secretPostsCount';
   static const String fieldPublicPostsCount = 'publicPostsCount';
@@ -328,17 +468,22 @@ class YearlyReview {
   static const String fieldTriviaType = 'triviaType';
   static const String fieldTriviaValue = 'triviaValue';
   static const String fieldTriviaMeta = 'triviaMeta';
+  static const String fieldTriviaItems = 'triviaItems';
   static const String fieldTopTasks = 'topTasks';
+  static const String fieldHalfYearShift = 'halfYearShift';
   static const String fieldCategoryBreakdown = 'categoryBreakdown';
   static const String fieldOriginPost = 'originPost';
   static const String fieldLatestPost = 'latestPost';
   static const String fieldEvolutionDays = 'evolutionDays';
   static const String fieldLegendPost = 'legendPost';
   static const String fieldMosaicImageUrls = 'mosaicImageUrls';
+  static const String fieldFlashbackPhotos = 'flashbackPhotos';
+  static const String fieldMemorableCaptions = 'memorableCaptions';
   static const String fieldTopBgm = 'topBgm';
   static const String fieldTopBgms = 'topBgms';
   static const String fieldTotalVFireReceived = 'totalVFireReceived';
   static const String fieldTotalEmojiReceived = 'totalEmojiReceived';
+  static const String fieldTopCheerEmojis = 'topCheerEmojis';
   static const String fieldTotalVFireSent = 'totalVFireSent';
   static const String fieldBiggestSupporter = 'biggestSupporter';
   static const String fieldTopCheeree = 'topCheeree';
@@ -350,6 +495,8 @@ class YearlyReview {
   static const String fieldAiNarrativeEn = 'aiNarrativeEn';
   static const String fieldAiNextYearThemeJa = 'aiNextYearThemeJa';
   static const String fieldAiNextYearThemeEn = 'aiNextYearThemeEn';
+  static const String fieldCardOneLinerJa = 'cardOneLinerJa';
+  static const String fieldCardOneLinerEn = 'cardOneLinerEn';
   static const String fieldIsAiGenerated = 'isAiGenerated';
   static const String fieldGeneratedAtMs = 'generatedAtMs';
 
@@ -361,6 +508,8 @@ class YearlyReview {
     this.userHandle = '',
     this.mode = 'zero',
     this.isFinalized = false,
+    this.asOfDateYmd,
+    this.rarityTier = 'ignited',
     this.totalPosts = 0,
     this.secretPostsCount = 0,
     this.publicPostsCount = 0,
@@ -379,17 +528,22 @@ class YearlyReview {
     this.triviaType,
     this.triviaValue,
     this.triviaMeta,
+    this.triviaItems = const [],
     this.topTasks = const [],
+    this.halfYearShift,
     this.categoryBreakdown = const [],
     this.originPost,
     this.latestPost,
     this.evolutionDays = 0,
     this.legendPost,
     this.mosaicImageUrls = const [],
+    this.flashbackPhotos = const [],
+    this.memorableCaptions = const [],
     this.topBgm,
     this.topBgms = const [],
     this.totalVFireReceived = 0,
     this.totalEmojiReceived = 0,
+    this.topCheerEmojis = const [],
     this.totalVFireSent = 0,
     this.biggestSupporter,
     this.topCheeree,
@@ -407,9 +561,92 @@ class YearlyReview {
     this.aiNarrativeEn = '',
     this.aiNextYearThemeJa = '',
     this.aiNextYearThemeEn = '',
+    this.cardOneLinerJa = '',
+    this.cardOneLinerEn = '',
     this.isAiGenerated = false,
     this.generatedAtMs = 0,
   });
+
+  /// ノーギルト設計のレアリティ等級を計算する静的ヘルパー（旧v2データ復元時のフォールバック兼用）
+  static String computeRarityTier({
+    required int totalPosts,
+    required int maxStreakInYear,
+  }) {
+    if (totalPosts >= 150 || maxStreakInYear >= 30) return 'mythic';
+    if (totalPosts >= 50 || maxStreakInYear >= 14) return 'platinum';
+    if (totalPosts >= 10) return 'gold';
+    return 'ignited';
+  }
+
+  /// レアリティ等級の英語バッジ表示文字列
+  String get rarityDisplayLabel {
+    switch (rarityTier) {
+      case 'mythic':
+        return 'MYTHIC EDITION';
+      case 'platinum':
+        return 'PLATINUM EDITION';
+      case 'gold':
+        return 'GOLD EDITION';
+      case 'ignited':
+      default:
+        return 'IGNITED EDITION';
+    }
+  }
+
+  /// フラッシュバック＆写真入替で利用できる有効な写真リスト（旧v2データ時は mosaicImageUrls へフォールバック）
+  List<YearlyFlashbackPhoto> get effectiveFlashbackPhotos {
+    final direct = flashbackPhotos.where((p) => p.bestImageUrl.isNotEmpty).toList();
+    if (direct.isNotEmpty) return direct;
+    return [
+      for (int i = 0; i < mosaicImageUrls.length; i++)
+        if (mosaicImageUrls[i].isNotEmpty)
+          YearlyFlashbackPhoto(
+            postId: 'mosaic_$i',
+            imageUrl: mosaicImageUrls[i],
+            thumbnailUrl: mosaicImageUrls[i],
+            taskName: topTasks.isNotEmpty ? topTasks.first.name : 'Hero Task',
+          ),
+    ];
+  }
+
+  /// トリビア配列（旧v2データ時は単一 triviaType から1件補完）
+  List<YearlyTriviaItem> get effectiveTriviaItems {
+    if (triviaItems.isNotEmpty) return triviaItems;
+    if (triviaType != null &&
+        triviaType!.isNotEmpty &&
+        triviaValue != null &&
+        triviaValue!.isNotEmpty) {
+      return [
+        YearlyTriviaItem(
+          type: triviaType!,
+          value: triviaValue!,
+          meta: triviaMeta,
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  /// フラッシュバック・リールを表示可能か（公開写真3枚以上）
+  bool get hasFlashbackReel => effectiveFlashbackPhotos.length >= 3;
+
+  /// 今年を彩ったアンセム曲があるか
+  bool get hasSoundtrack => topBgm != null && topBgm!.title.isNotEmpty;
+
+  /// 相棒タスク予想クイズを出題できるか（非シークレットタスク2種類以上）
+  bool get hasTaskQuiz => topTasks.length >= 2;
+
+  /// カード印字用の1行キャッチコピーを言語に応じて返す
+  String cardOneLinerForLocale(bool isJa) {
+    if (isJa) {
+      if (cardOneLinerJa.isNotEmpty) return cardOneLinerJa;
+      if (cardOneLinerEn.isNotEmpty) return cardOneLinerEn;
+      return archetype.subtitleJa;
+    }
+    if (cardOneLinerEn.isNotEmpty) return cardOneLinerEn;
+    if (cardOneLinerJa.isNotEmpty) return cardOneLinerJa;
+    return archetype.subtitleEn;
+  }
 
   /// スライド別再生に利用できる有効なBGMリスト（複数曲優先、旧データ時は topBgm にフォールバック）
   List<YearlyBgmHighlight> get effectiveBgmList {
@@ -526,6 +763,52 @@ class YearlyReview {
         }
       }
 
+      final rawFlashback = data[fieldFlashbackPhotos];
+      final flashbackPhotos = <YearlyFlashbackPhoto>[];
+      if (rawFlashback is Iterable) {
+        for (final item in rawFlashback) {
+          final m = _asStringKeyedMap(item);
+          if (m != null) {
+            final photo = YearlyFlashbackPhoto.fromMap(m);
+            if (photo.bestImageUrl.isNotEmpty) flashbackPhotos.add(photo);
+          }
+        }
+      }
+
+      final rawCaptions = data[fieldMemorableCaptions];
+      final memorableCaptions = <String>[];
+      if (rawCaptions is Iterable) {
+        for (final item in rawCaptions) {
+          final s = item?.toString().trim() ?? '';
+          if (s.isNotEmpty) memorableCaptions.add(s);
+        }
+      }
+
+      final rawTriviaItems = data[fieldTriviaItems];
+      final triviaItems = <YearlyTriviaItem>[];
+      if (rawTriviaItems is Iterable) {
+        for (final item in rawTriviaItems) {
+          final m = _asStringKeyedMap(item);
+          if (m != null) {
+            final t = YearlyTriviaItem.fromMap(m);
+            if (t.type.isNotEmpty && t.value.isNotEmpty) triviaItems.add(t);
+          }
+        }
+      }
+
+      final rawCheerEmojis = data[fieldTopCheerEmojis];
+      final topCheerEmojis = <YearlyEmojiRank>[];
+      if (rawCheerEmojis is Iterable) {
+        for (final item in rawCheerEmojis) {
+          final m = _asStringKeyedMap(item);
+          if (m != null) {
+            final e = YearlyEmojiRank.fromMap(m);
+            if (e.emoji.isNotEmpty && e.count > 0) topCheerEmojis.add(e);
+          }
+        }
+      }
+
+      final halfShiftMap = _asStringKeyedMap(data[fieldHalfYearShift]);
       final originMap = _asStringKeyedMap(data[fieldOriginPost]);
       final latestMap = _asStringKeyedMap(data[fieldLatestPost]);
       final legendMap = _asStringKeyedMap(data[fieldLegendPost]);
@@ -545,6 +828,17 @@ class YearlyReview {
       final cheereeMap = _asStringKeyedMap(data[fieldTopCheeree]);
       final archMap = _asStringKeyedMap(data[fieldArchetype]);
 
+      final parsedTotalPosts = (data[fieldTotalPosts] as num?)?.toInt() ?? 0;
+      final parsedMaxStreak = (data[fieldMaxStreakInYear] as num?)?.toInt() ?? 0;
+      final rawRarity = data[fieldRarityTier]?.toString();
+      final rarityTier = (rawRarity != null &&
+              const {'ignited', 'gold', 'platinum', 'mythic'}.contains(rawRarity))
+          ? rawRarity
+          : computeRarityTier(
+              totalPosts: parsedTotalPosts,
+              maxStreakInYear: parsedMaxStreak,
+            );
+
       return YearlyReview(
         schemaVersion: (data[fieldSchemaVersion] as num?)?.toInt() ?? 1,
         year: (data[fieldYear] as num?)?.toInt() ?? 2026,
@@ -553,12 +847,14 @@ class YearlyReview {
         userHandle: data[fieldUserHandle]?.toString() ?? '',
         mode: data[fieldMode]?.toString() ?? 'zero',
         isFinalized: data[fieldIsFinalized] == true,
-        totalPosts: (data[fieldTotalPosts] as num?)?.toInt() ?? 0,
+        asOfDateYmd: data[fieldAsOfDateYmd]?.toString(),
+        rarityTier: rarityTier,
+        totalPosts: parsedTotalPosts,
         secretPostsCount: (data[fieldSecretPostsCount] as num?)?.toInt() ?? 0,
         publicPostsCount: (data[fieldPublicPostsCount] as num?)?.toInt() ?? 0,
         wearablePostsCount: (data[fieldWearablePostsCount] as num?)?.toInt() ?? 0,
         activeDays: (data[fieldActiveDays] as num?)?.toInt() ?? 0,
-        maxStreakInYear: (data[fieldMaxStreakInYear] as num?)?.toInt() ?? 0,
+        maxStreakInYear: parsedMaxStreak,
         allTimeMaxStreak: (data[fieldAllTimeMaxStreak] as num?)?.toInt() ?? 0,
         firstPostDate: data[fieldFirstPostDate]?.toString(),
         heatmapDates: heatmapDates,
@@ -571,17 +867,23 @@ class YearlyReview {
         triviaType: data[fieldTriviaType]?.toString(),
         triviaValue: data[fieldTriviaValue]?.toString(),
         triviaMeta: data[fieldTriviaMeta]?.toString(),
+        triviaItems: triviaItems,
         topTasks: topTasks,
+        halfYearShift:
+            halfShiftMap != null ? YearlyHalfShift.fromMap(halfShiftMap) : null,
         categoryBreakdown: categoryBreakdown,
         originPost: originMap != null ? YearlyHighlightPost.fromMap(originMap) : null,
         latestPost: latestMap != null ? YearlyHighlightPost.fromMap(latestMap) : null,
         evolutionDays: (data[fieldEvolutionDays] as num?)?.toInt() ?? 0,
         legendPost: legendMap != null ? YearlyHighlightPost.fromMap(legendMap) : null,
         mosaicImageUrls: mosaicImageUrls,
+        flashbackPhotos: flashbackPhotos,
+        memorableCaptions: memorableCaptions,
         topBgm: bgmMap != null ? YearlyBgmHighlight.fromMap(bgmMap) : null,
         topBgms: topBgms,
         totalVFireReceived: (data[fieldTotalVFireReceived] as num?)?.toInt() ?? 0,
         totalEmojiReceived: (data[fieldTotalEmojiReceived] as num?)?.toInt() ?? 0,
+        topCheerEmojis: topCheerEmojis,
         totalVFireSent: (data[fieldTotalVFireSent] as num?)?.toInt() ?? 0,
         biggestSupporter:
             supporterMap != null ? YearlyFriendHighlight.fromMap(supporterMap) : null,
@@ -602,6 +904,8 @@ class YearlyReview {
         aiNarrativeEn: data[fieldAiNarrativeEn]?.toString() ?? '',
         aiNextYearThemeJa: data[fieldAiNextYearThemeJa]?.toString() ?? '',
         aiNextYearThemeEn: data[fieldAiNextYearThemeEn]?.toString() ?? '',
+        cardOneLinerJa: data[fieldCardOneLinerJa]?.toString() ?? '',
+        cardOneLinerEn: data[fieldCardOneLinerEn]?.toString() ?? '',
         isAiGenerated: data[fieldIsAiGenerated] == true,
         generatedAtMs: (data[fieldGeneratedAtMs] as num?)?.toInt() ?? 0,
       );
@@ -620,6 +924,8 @@ class YearlyReview {
         fieldUserHandle: userHandle,
         fieldMode: mode,
         fieldIsFinalized: isFinalized,
+        if (asOfDateYmd != null) fieldAsOfDateYmd: asOfDateYmd,
+        fieldRarityTier: rarityTier,
         fieldTotalPosts: totalPosts,
         fieldSecretPostsCount: secretPostsCount,
         fieldPublicPostsCount: publicPostsCount,
@@ -638,17 +944,22 @@ class YearlyReview {
         if (triviaType != null) fieldTriviaType: triviaType,
         if (triviaValue != null) fieldTriviaValue: triviaValue,
         if (triviaMeta != null) fieldTriviaMeta: triviaMeta,
+        fieldTriviaItems: triviaItems.map((e) => e.toJson()).toList(),
         fieldTopTasks: topTasks.map((e) => e.toJson()).toList(),
+        if (halfYearShift != null) fieldHalfYearShift: halfYearShift!.toJson(),
         fieldCategoryBreakdown: categoryBreakdown.map((e) => e.toJson()).toList(),
         if (originPost != null) fieldOriginPost: originPost!.toJson(),
         if (latestPost != null) fieldLatestPost: latestPost!.toJson(),
         fieldEvolutionDays: evolutionDays,
         if (legendPost != null) fieldLegendPost: legendPost!.toJson(),
         fieldMosaicImageUrls: mosaicImageUrls,
+        fieldFlashbackPhotos: flashbackPhotos.map((e) => e.toJson()).toList(),
+        fieldMemorableCaptions: memorableCaptions,
         if (topBgm != null) fieldTopBgm: topBgm!.toJson(),
         fieldTopBgms: topBgms.map((e) => e.toJson()).toList(),
         fieldTotalVFireReceived: totalVFireReceived,
         fieldTotalEmojiReceived: totalEmojiReceived,
+        fieldTopCheerEmojis: topCheerEmojis.map((e) => e.toJson()).toList(),
         fieldTotalVFireSent: totalVFireSent,
         if (biggestSupporter != null) fieldBiggestSupporter: biggestSupporter!.toJson(),
         if (topCheeree != null) fieldTopCheeree: topCheeree!.toJson(),
@@ -660,6 +971,8 @@ class YearlyReview {
         fieldAiNarrativeEn: aiNarrativeEn,
         fieldAiNextYearThemeJa: aiNextYearThemeJa,
         fieldAiNextYearThemeEn: aiNextYearThemeEn,
+        fieldCardOneLinerJa: cardOneLinerJa,
+        fieldCardOneLinerEn: cardOneLinerEn,
         fieldIsAiGenerated: isAiGenerated,
         fieldGeneratedAtMs: generatedAtMs,
       };

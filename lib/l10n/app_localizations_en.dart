@@ -3065,4 +3065,158 @@ class AppLocalizationsEn extends AppLocalizations {
   String vRewindSharePostText(int year, int count, String archetype) {
     return 'MY V EFFECT $year: $count victories stacked, Archetype: $archetype 🔥 #VEFFECT #MyVEffect$year';
   }
+
+  @override
+  String vRewindAsOfDate(int year, String date) {
+    return 'Records from $year.01.01 — $date';
+  }
+
+  @override
+  String vRewindFinalizedBadge(int year) {
+    return '$year FINAL EDITION';
+  }
+
+  @override
+  String get vRewindPreviewUpdateNote =>
+      'Auto-updates to Final Edition on Jan 1';
+
+  @override
+  String vRewindFlashbackHeadline(int year) {
+    return 'Your $year, flashed in proof';
+  }
+
+  @override
+  String get vRewindFlashbackSub =>
+      'Every single frame is undeniable proof you showed up.';
+
+  @override
+  String get vRewindFlashbackReplay => 'Replay reel';
+
+  @override
+  String get vRewindSoundtrackLabel => 'YOUR ANTHEM OF THE YEAR';
+
+  @override
+  String vRewindSoundtrackCount(int count) {
+    return 'Played on $count victories';
+  }
+
+  @override
+  String get vRewindQuizPrompt =>
+      'Which Hero Task did you\nstack the most this year?';
+
+  @override
+  String get vRewindQuizHint => 'Tap your guess to unlock';
+
+  @override
+  String get vRewindQuizSkip => 'Reveal now →';
+
+  @override
+  String get vRewindQuizHit => 'Spot on! You know your own grit 🔥';
+
+  @override
+  String get vRewindQuizMiss => 'Plot twist — your true #1 was... ✨';
+
+  @override
+  String vRewindHalfShiftEvolved(String first, String second) {
+    return 'Evolved from \"$first\" (H1) to \"$second\" (H2)';
+  }
+
+  @override
+  String vRewindHalfShiftConsistent(String task) {
+    return 'Unwavering loyalty to \"$task\" all year';
+  }
+
+  @override
+  String get vRewindCheerPaletteTitle => 'CHEER PALETTE (TAP TO POP ✨)';
+
+  @override
+  String vRewindIgniteTitle(int year) {
+    return 'Hold to ignite your $year archetype';
+  }
+
+  @override
+  String get vRewindIgniteSubtitle =>
+      'Gather every flame you lit this year into one.';
+
+  @override
+  String get vRewindIgniteCharging => 'Igniting... keep holding!';
+
+  @override
+  String get vRewindIgniteSkip => 'Tap to reveal';
+
+  @override
+  String get vRewindCardTiltHint =>
+      'Drag to tilt 3D • Tap to flip for AI story';
+
+  @override
+  String get vRewindCardFlipFrontHint => 'Tap to return to card front';
+
+  @override
+  String get vRewindChaptersTitle => 'CHAPTERS';
+
+  @override
+  String get vRewindChapterOpening => 'Opening';
+
+  @override
+  String get vRewindChapterVolume => 'The Volume & Heatmap';
+
+  @override
+  String get vRewindChapterRhythm => 'Rhythm & Soundtrack';
+
+  @override
+  String get vRewindChapterTasks => 'Hero Task Quiz & Top 3';
+
+  @override
+  String get vRewindChapterFlashback => 'Flashback Reel';
+
+  @override
+  String get vRewindChapterEvolution => 'The Evolution';
+
+  @override
+  String get vRewindChapterLegend => 'Legendary Moment';
+
+  @override
+  String get vRewindChapterBonds => 'The Bonds & Cheers';
+
+  @override
+  String get vRewindChapterFinale => '2026 Archetype & AI Story';
+
+  @override
+  String vRewindTriviaLatestNight(String date, String time) {
+    return 'Latest night victory: $date at $time';
+  }
+
+  @override
+  String vRewindTriviaUnstoppableDay(String date, int count) {
+    return 'Most unstoppable day: $date ($count wins!)';
+  }
+
+  @override
+  String vRewindTriviaSeasonBadges(int count) {
+    return 'Season milestones & badges unlocked: $count';
+  }
+
+  @override
+  String get vRewindCardReceipt => 'V-RECEIPT';
+
+  @override
+  String get vRewindCardArchetype => 'Archetype';
+
+  @override
+  String get vRewindCardPhotoOverlay => 'Photo';
+
+  @override
+  String get vRewindShareShowId => 'Show @ID';
+
+  @override
+  String get vRewindShareTapPhotoHint => 'Tap any photo on the card to swap it';
+
+  @override
+  String get vRewindShareSwapPhotoTitle => 'Choose a photo to swap';
+
+  @override
+  String get vRewindSharePickFromGallery => 'Pick from Photos';
+
+  @override
+  String get vRewindShareThisSlide => 'Share';
 }

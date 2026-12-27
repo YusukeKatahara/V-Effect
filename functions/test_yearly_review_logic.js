@@ -2,6 +2,7 @@ const assert = require("assert");
 const {
   calculateLongestStreakFromDates,
   isYearFinalized,
+  determineRarityTier,
   determineArchetype,
   aggregateYearlyReviewData,
 } = require("./yearly_review_helper");
@@ -115,7 +116,14 @@ test("投稿1〜9件は mode='prologue' になりシークレット投稿の写�
   assert.strictEqual(res.topBgm.title, "Lose Yourself");
   assert.strictEqual(res.topBgms.length, 1);
   assert.strictEqual(res.legendPost.bgmUrl, "https://example.com/preview.m4a");
-  assert.strictEqual(res.schemaVersion, 2);
+  assert.strictEqual(res.schemaVersion, 3);
+  assert.strictEqual(res.rarityTier, "ignited");
+  assert.strictEqual(res.flashbackPhotos.length, 2);
+  assert.strictEqual(
+    res.flashbackPhotos.some((p) => p.imageUrl.includes("secret.jpg")),
+    false
+  );
+  assert.strictEqual(res.asOfDateYmd, "2026-12-23");
 });
 
 test("10件以上のフル集計：仲間との絆・救済復活・アーキタイプ判定（IRON PHOENIX）が正確に機能する", () => {
@@ -197,6 +205,99 @@ test("朝型アーキタイプ（DAWNBREAKER）の判定", () => {
     goldenTimeRange: "morning",
   });
   assert.strictEqual(arch.id, "dawnbreaker");
+});
+
+test("v3新機能：flashbackPhotos時系列ソート・称賛絵文字TOP3・前半後半進化・レアリティ等級・深夜＆1日最多トリビア", () => {
+  const posts = [
+    {
+      id: "h1_1",
+      userId: "u1",
+      taskName: "読書",
+      caption: "今年最初の1冊を読破！",
+      imageUrl: "https://example.com/jan.jpg",
+      isSecret: false,
+      reactionCount: 15,
+      userReactions: { f1: "👏", f2: "🔥", f3: "👏" },
+      createdAt: new Date("2026-01-15T15:30:00Z"), // 2026-01-16 00:30 JST (深夜)
+    },
+    {
+      id: "h1_secret",
+      userId: "u1",
+      taskName: "シークレット目標",
+      caption: "絶対に秘密のメモ",
+      imageUrl: "https://example.com/secret2.jpg",
+      isSecret: true,
+      reactionCount: 99,
+      createdAt: new Date("2026-02-01T00:00:00Z"),
+    },
+    {
+      id: "h2_1",
+      userId: "u1",
+      taskName: "筋トレ",
+      caption: "ベンチプレス自己ベスト更新",
+      imageUrl: "https://example.com/oct1.jpg",
+      isSecret: false,
+      reactionCount: 40,
+      userReactions: { f1: "💪", f2: "👑", f3: "👏" },
+      createdAt: new Date("2026-10-10T01:00:00Z"), // 2026-10-10 10:00 JST
+    },
+    {
+      id: "h2_2",
+      userId: "u1",
+      taskName: "筋トレ",
+      caption: "同日2回目の勝利！",
+      imageUrl: "https://example.com/oct2.jpg",
+      isSecret: false,
+      reactionCount: 30,
+      userReactions: { f1: "💪" },
+      createdAt: new Date("2026-10-10T08:00:00Z"), // 2026-10-10 17:00 JST（同日2回目）
+    },
+  ];
+
+  const res = aggregateYearlyReviewData({
+    uid: "u1",
+    year: 2026,
+    userData: { displayName: "Renn", ownedBadges: ["winter_arc_2026"] },
+    posts,
+    nowUtc: new Date("2026-12-27T08:00:00Z"),
+  });
+
+  // flashbackPhotos: シークレット除外＆時系列昇順
+  assert.strictEqual(res.flashbackPhotos.length, 3);
+  assert.strictEqual(res.flashbackPhotos[0].postId, "h1_1");
+  assert.strictEqual(res.flashbackPhotos[2].postId, "h2_2");
+
+  // 称賛絵文字TOP3（🔥は除外、👏が3回で1位、💪が2回で2位）
+  assert.strictEqual(res.topCheerEmojis[0].emoji, "👏");
+  assert.strictEqual(res.topCheerEmojis[0].count, 3);
+  assert.strictEqual(res.topCheerEmojis[1].emoji, "💪");
+  assert.strictEqual(res.topCheerEmojis[1].count, 2);
+
+  // 前半→後半の進化（読書 → 筋トレ）
+  assert.ok(res.halfYearShift);
+  assert.strictEqual(res.halfYearShift.firstHalfTask, "読書");
+  assert.strictEqual(res.halfYearShift.secondHalfTask, "筋トレ");
+  assert.strictEqual(res.halfYearShift.evolved, true);
+
+  // 秘密のキャプションが memorableCaptions に混入しないこと
+  assert.strictEqual(
+    res.memorableCaptions.some((c) => c.includes("秘密")),
+    false
+  );
+
+  // 複数トリビア（1日最多2回・深夜00:30・シーズンバッジ）
+  const types = res.triviaItems.map((t) => t.type);
+  assert.ok(types.includes("most_unstoppable_day"));
+  assert.ok(types.includes("latest_night"));
+  assert.ok(types.includes("season_badges"));
+
+  // レアリティ等級境界値テスト
+  assert.strictEqual(determineRarityTier({ totalPosts: 5, maxStreakInYear: 3 }), "ignited");
+  assert.strictEqual(determineRarityTier({ totalPosts: 25, maxStreakInYear: 7 }), "gold");
+  assert.strictEqual(determineRarityTier({ totalPosts: 60, maxStreakInYear: 10 }), "platinum");
+  assert.strictEqual(determineRarityTier({ totalPosts: 15, maxStreakInYear: 14 }), "platinum");
+  assert.strictEqual(determineRarityTier({ totalPosts: 150, maxStreakInYear: 5 }), "mythic");
+  assert.strictEqual(determineRarityTier({ totalPosts: 35, maxStreakInYear: 30 }), "mythic");
 });
 
 console.log(`\nYearly Review Logic Tests: ${passed} passed, ${failed} failed.`);

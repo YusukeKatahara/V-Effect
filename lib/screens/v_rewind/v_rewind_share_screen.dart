@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:v_effect/l10n/app_localizations.dart';
@@ -16,25 +17,25 @@ import 'package:v_effect/l10n/app_localizations.dart';
 import '../../config/app_colors.dart';
 import '../../models/yearly_review.dart';
 import '../../providers/service_providers.dart';
-import '../../widgets/v_flame_icon.dart';
-import '../../widgets/v_rewind_heatmap.dart';
+import 'widgets/v_rewind_share_cards.dart';
 
-enum _ShareCardTemplate {
-  summary,
-  vWall,
-  beforeAfter,
-}
+export 'widgets/v_rewind_share_cards.dart' show VRewindShareTemplate;
 
-/// V-REWIND 2026 シェアスタジオ（Instagram ストーリーズ 9:16 最適化）
+/// MY V EFFECT 2026 次世代シェアスタジオ 2.0
 ///
-/// 複数テンプレートを横スワイプで選び、黒×ゴールド / 白×ゴールド のテーマ切替、
-/// SNS直接シェア（share_plus）、カメラロール保存（gal）ができます。
+/// - 全6テンプレート（総合 / レシート / 称号カード / 写真重ね / V-WALL / 成長比較）
+/// - プライバシー配慮の「@ID 表示 ON/OFF」トグル
+/// - アスペクト比切替（9:16 ストーリーズ ⇄ 4:5 X・フィード）
+/// - カードテーマ切替（DARK / LIGHT）
+/// - カード内写真の1タップ差し替え（2026年公開写真候補＋カメラロール選択対応）
 class VRewindShareScreen extends ConsumerStatefulWidget {
   final YearlyReview review;
+  final VRewindShareTemplate? initialTemplate;
 
   const VRewindShareScreen({
     super.key,
     required this.review,
+    this.initialTemplate,
   });
 
   @override
@@ -42,32 +43,85 @@ class VRewindShareScreen extends ConsumerStatefulWidget {
 }
 
 class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
-  late final List<_ShareCardTemplate> _templates;
+  late final List<VRewindShareTemplate> _templates;
   late final PageController _pageController;
-  final Map<_ShareCardTemplate, GlobalKey> _boundaryKeys = {};
+  final Map<VRewindShareTemplate, GlobalKey> _boundaryKeys = {};
 
   int _selectedIndex = 0;
   bool _isLightCard = false;
+  bool _showUserHandle = true;
+  VRewindShareAspect _aspect = VRewindShareAspect.story9x16;
   bool _isExporting = false;
+
+  // ユーザーが差し替えた写真の上書き状態
+  String? _overlayPhotoUrl;
+  String? _overlayLocalFilePath;
+  late List<String> _vWallPhotos;
+  String? _beforePhotoUrl;
+  String? _afterPhotoUrl;
 
   @override
   void initState() {
     super.initState();
+    final r = widget.review;
+    final hasAnyPhoto = r.effectiveFlashbackPhotos.isNotEmpty ||
+        r.legendPost?.bestImageUrl != null ||
+        r.latestPost?.bestImageUrl != null;
+
     _templates = [
-      _ShareCardTemplate.summary,
-      if (widget.review.mosaicImageUrls.length >= 2) _ShareCardTemplate.vWall,
-      if (widget.review.hasBeforeAfter) _ShareCardTemplate.beforeAfter,
+      VRewindShareTemplate.summary,
+      VRewindShareTemplate.receipt,
+      VRewindShareTemplate.archetype,
+      if (hasAnyPhoto) VRewindShareTemplate.photoOverlay,
+      if (r.effectiveFlashbackPhotos.length >= 2) VRewindShareTemplate.vWall,
+      if (r.hasBeforeAfter) VRewindShareTemplate.beforeAfter,
     ];
+
     for (final t in _templates) {
       _boundaryKeys[t] = GlobalKey();
     }
-    _pageController = PageController(viewportFraction: 0.88);
+
+    // 初期テンプレートが指定されており利用可能なら該当ページを開く
+    if (widget.initialTemplate != null) {
+      final idx = _templates.indexOf(widget.initialTemplate!);
+      if (idx >= 0) _selectedIndex = idx;
+    }
+
+    _pageController = PageController(
+      initialPage: _selectedIndex,
+      viewportFraction: 0.86,
+    );
+
+    // 初期写真のセットアップ
+    _overlayPhotoUrl = r.legendPost?.bestImageUrl ??
+        r.latestPost?.bestImageUrl ??
+        (r.effectiveFlashbackPhotos.isNotEmpty
+            ? r.effectiveFlashbackPhotos.last.bestImageUrl
+            : null);
+
+    _vWallPhotos = r.effectiveFlashbackPhotos
+        .map((p) => p.thumbnailUrl ?? p.bestImageUrl)
+        .where((u) => u.isNotEmpty)
+        .toList();
+    if (_vWallPhotos.length < 2) {
+      _vWallPhotos = List<String>.from(r.mosaicImageUrls);
+    }
+
+    _beforePhotoUrl = r.originPost?.bestImageUrl;
+    _afterPhotoUrl = r.latestPost?.bestImageUrl;
   }
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  bool get _isCurrentTemplatePhotoEditable {
+    final t = _templates[_selectedIndex];
+    return t == VRewindShareTemplate.photoOverlay ||
+        t == VRewindShareTemplate.vWall ||
+        t == VRewindShareTemplate.beforeAfter;
   }
 
   Future<Uint8List?> _captureCurrentCardPng() async {
@@ -121,7 +175,7 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
       );
       if (mounted) {
         ref.read(analyticsServiceProvider).logPostShared(
-              platform: 'v_rewind_${_templates[_selectedIndex].name}',
+              platform: 'v_rewind_${_templates[_selectedIndex].name}_${_aspect.name}',
             );
       }
     } catch (e) {
@@ -175,13 +229,165 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
     }
   }
 
-  String _templateLabel(_ShareCardTemplate t, AppLocalizations l10n) {
+  /// 2026年の公開写真候補（またはカメラロール）から差し替え写真を選択するボトムシート
+  Future<void> _openPhotoSwapSheet({
+    required ValueChanged<String> onSelectUrl,
+    VoidCallback? onPickGallery,
+  }) async {
+    final l10n = AppLocalizations.of(context)!;
+    final candidates = <String>{
+      ...widget.review.effectiveFlashbackPhotos.map((p) => p.bestImageUrl),
+      ...widget.review.mosaicImageUrls,
+      if (widget.review.originPost?.bestImageUrl != null)
+        widget.review.originPost!.bestImageUrl!,
+      if (widget.review.latestPost?.bestImageUrl != null)
+        widget.review.latestPost!.bestImageUrl!,
+      if (widget.review.legendPost?.bestImageUrl != null)
+        widget.review.legendPost!.bestImageUrl!,
+    }.where((u) => u.isNotEmpty).toList();
+
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.62,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.bgElevated,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+              top: BorderSide(
+                color: AppColors.accentGold.withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.vRewindShareSwapPhotoTitle,
+                          style: GoogleFonts.notoSansJp(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (onPickGallery != null && !kIsWeb)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            onPickGallery();
+                          },
+                          icon: Icon(
+                            Icons.photo_library_outlined,
+                            size: 16,
+                            color: AppColors.accentGold,
+                          ),
+                          label: Text(
+                            l10n.vRewindSharePickFromGallery,
+                            style: GoogleFonts.notoSansJp(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.accentGold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: GridView.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        childAspectRatio: 0.78,
+                      ),
+                      itemCount: candidates.length,
+                      itemBuilder: (context, idx) {
+                        final url = candidates[idx];
+                        return GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.pop(sheetCtx);
+                            onSelectUrl(url);
+                          },
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: CachedNetworkImage(
+                              imageUrl: url,
+                              fit: BoxFit.cover,
+                              placeholder: (_, __) =>
+                                  Container(color: AppColors.bgSurface),
+                              errorWidget: (_, __, ___) =>
+                                  Container(color: AppColors.bgSurface),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickOverlayFromGallery() async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+      );
+      if (picked != null && mounted) {
+        setState(() {
+          _overlayLocalFilePath = picked.path;
+        });
+      }
+    } catch (e) {
+      debugPrint('[V-REWIND Share] Gallery pick skipped: $e');
+    }
+  }
+
+  String _templateLabel(VRewindShareTemplate t, AppLocalizations l10n) {
     switch (t) {
-      case _ShareCardTemplate.summary:
+      case VRewindShareTemplate.summary:
         return l10n.vRewindCardSummary;
-      case _ShareCardTemplate.vWall:
+      case VRewindShareTemplate.receipt:
+        return l10n.vRewindCardReceipt;
+      case VRewindShareTemplate.archetype:
+        return l10n.vRewindCardArchetype;
+      case VRewindShareTemplate.photoOverlay:
+        return l10n.vRewindCardPhotoOverlay;
+      case VRewindShareTemplate.vWall:
         return l10n.vRewindCardVWall;
-      case _ShareCardTemplate.beforeAfter:
+      case VRewindShareTemplate.beforeAfter:
         return l10n.vRewindCardBeforeAfter;
     }
   }
@@ -196,7 +402,10 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textPrimary,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -204,106 +413,115 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
           style: GoogleFonts.notoSansJp(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w800,
-            fontSize: 16,
+            fontSize: 15.5,
           ),
         ),
         centerTitle: true,
-        actions: [
-          // カードカラー切替（Obsidian Dark / Pure Light）
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _isLightCard = !_isLightCard);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.bgElevated,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.accentGold.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isLightCard ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                      size: 14,
-                      color: AppColors.accentGold,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _isLightCard ? 'LIGHT' : 'DARK',
-                      style: GoogleFonts.orbitron(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Column(
           children: [
-            // テンプレート名ピル
-            if (_templates.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(_templates.length, (idx) {
-                    final active = idx == _selectedIndex;
-                    return GestureDetector(
-                      onTap: () {
-                        _pageController.animateToPage(
-                          idx,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOutCubic,
-                        );
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: active
-                              ? AppColors.accentGold
-                              : AppColors.bgElevated,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: active
-                                ? AppColors.accentGold
-                                : AppColors.border,
-                          ),
-                        ),
-                        child: Text(
-                          _templateLabel(_templates[idx], l10n),
-                          style: GoogleFonts.notoSansJp(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: active
-                                ? AppColors.pureBlack
-                                : AppColors.textSecondary,
-                          ),
+            // 1. テンプレート選択ピル（横スクロール対応で6種が綺麗に収まる）
+            SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: _templates.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (context, idx) {
+                  final active = idx == _selectedIndex;
+                  return GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _pageController.animateToPage(
+                        idx,
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      );
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? AppColors.accentGold
+                            : AppColors.bgElevated,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: active ? AppColors.accentGold : AppColors.border,
                         ),
                       ),
-                    );
-                  }),
-                ),
+                      child: Text(
+                        _templateLabel(_templates[idx], l10n),
+                        style: GoogleFonts.notoSansJp(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: active
+                              ? AppColors.pureBlack
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
+            ),
 
-            // 9:16 プレビュー PageView
+            const SizedBox(height: 10),
+
+            // 2. カスタマイズバー（DARK/LIGHT・9:16/4:5・@IDプライバシー切替）
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _buildControlChip(
+                    icon: _isLightCard
+                        ? Icons.light_mode_rounded
+                        : Icons.dark_mode_rounded,
+                    label: _isLightCard ? 'LIGHT' : 'DARK',
+                    active: true,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _isLightCard = !_isLightCard);
+                    },
+                  ),
+                  _buildControlChip(
+                    icon: Icons.aspect_ratio_rounded,
+                    label: _aspect.label,
+                    active: true,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _aspect = _aspect == VRewindShareAspect.story9x16
+                            ? VRewindShareAspect.feed4x5
+                            : VRewindShareAspect.story9x16;
+                      });
+                    },
+                  ),
+                  if (widget.review.userHandle.isNotEmpty)
+                    _buildControlChip(
+                      icon: _showUserHandle
+                          ? Icons.alternate_email_rounded
+                          : Icons.visibility_off_outlined,
+                      label: l10n.vRewindShareShowId,
+                      active: _showUserHandle,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _showUserHandle = !_showUserHandle);
+                      },
+                    ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 6),
+
+            // 3. カードプレビュー PageView（9:16 ⇄ 4:5 動的切替）
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
@@ -313,14 +531,51 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
                   final template = _templates[idx];
                   return Center(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
                       child: AspectRatio(
-                        aspectRatio: 9 / 16,
+                        aspectRatio: _aspect.ratio,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(20),
                           child: RepaintBoundary(
                             key: _boundaryKeys[template],
-                            child: _buildCardByTemplate(template, l10n),
+                            child: VRewindShareCardCanvas(
+                              review: widget.review,
+                              template: template,
+                              isLightCard: _isLightCard,
+                              showUserHandle: _showUserHandle,
+                              aspect: _aspect,
+                              overlayPhotoUrl: _overlayPhotoUrl,
+                              overlayLocalFilePath: _overlayLocalFilePath,
+                              vWallPhotos: _vWallPhotos,
+                              beforePhotoUrl: _beforePhotoUrl,
+                              afterPhotoUrl: _afterPhotoUrl,
+                              onTapOverlayPhoto: () => _openPhotoSwapSheet(
+                                onSelectUrl: (url) => setState(() {
+                                  _overlayPhotoUrl = url;
+                                  _overlayLocalFilePath = null;
+                                }),
+                                onPickGallery: _pickOverlayFromGallery,
+                              ),
+                              onTapVWallTile: (tileIdx) => _openPhotoSwapSheet(
+                                onSelectUrl: (url) => setState(() {
+                                  if (tileIdx >= 0 &&
+                                      tileIdx < _vWallPhotos.length) {
+                                    _vWallPhotos[tileIdx] = url;
+                                  }
+                                }),
+                              ),
+                              onTapBeforePhoto: () => _openPhotoSwapSheet(
+                                onSelectUrl: (url) =>
+                                    setState(() => _beforePhotoUrl = url),
+                              ),
+                              onTapAfterPhoto: () => _openPhotoSwapSheet(
+                                onSelectUrl: (url) =>
+                                    setState(() => _afterPhotoUrl = url),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -330,16 +585,42 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
               ),
             ),
 
-            // 下部アクション（SNSシェア ＆ 保存）
+            // 写真タップ入替の控えめなガイド（書き出しPNGの外側に配置）
+            if (_isCurrentTemplatePhotoEditable)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.swap_horiz_rounded,
+                      size: 14,
+                      color: AppColors.accentGold,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      l10n.vRewindShareTapPhotoHint,
+                      style: GoogleFonts.notoSansJp(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            // 4. 下部アクション（保存 ＆ SNSシェア）
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
               child: Row(
                 children: [
                   if (!kIsWeb) ...[
                     SizedBox(
                       height: 54,
                       child: OutlinedButton(
-                        onPressed: _isExporting ? null : _saveCurrentCardToGallery,
+                        onPressed:
+                            _isExporting ? null : _saveCurrentCardToGallery,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.textPrimary,
                           side: BorderSide(color: AppColors.border, width: 1.5),
@@ -367,7 +648,10 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
                                   color: Colors.black,
                                 ),
                               )
-                            : const Icon(Icons.ios_share_rounded, color: Colors.black),
+                            : const Icon(
+                                Icons.ios_share_rounded,
+                                color: Colors.black,
+                              ),
                         label: Text(
                           _isExporting
                               ? l10n.sharePreviewPreparing
@@ -396,518 +680,47 @@ class _VRewindShareScreenState extends ConsumerState<VRewindShareScreen> {
     );
   }
 
-  Widget _buildCardByTemplate(
-    _ShareCardTemplate template,
-    AppLocalizations l10n,
-  ) {
-    switch (template) {
-      case _ShareCardTemplate.summary:
-        return _buildSummaryShareCard(l10n);
-      case _ShareCardTemplate.vWall:
-        return _buildVWallShareCard(l10n);
-      case _ShareCardTemplate.beforeAfter:
-        return _buildBeforeAfterShareCard(l10n);
-    }
-  }
-
-  Color get _cardBg => _isLightCard ? const Color(0xFFFAFAFA) : const Color(0xFF080808);
-  Color get _cardSurface => _isLightCard ? const Color(0xFFFFFFFF) : const Color(0xFF151412);
-  Color get _cardText => _isLightCard ? const Color(0xFF121212) : const Color(0xFFFFFFFF);
-  Color get _cardMuted => _isLightCard ? const Color(0xFF666666) : const Color(0xFFA0A0A0);
-  Color get _cardBorder => _isLightCard
-      ? const Color(0xFF121212).withValues(alpha: 0.1)
-      : Colors.white.withValues(alpha: 0.12);
-
-  /// テンプレート1: 王道総合カード（称号＋主要数値＋TOP3タスク＋365日ヒートマップ）
-  Widget _buildSummaryShareCard(AppLocalizations l10n) {
-    final r = widget.review;
-    final isJa = Localizations.localeOf(context).languageCode == 'ja';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: _cardBg,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: _isLightCard
-              ? const [Color(0xFFFFFFFF), Color(0xFFF3EFE4)]
-              : const [Color(0xFF1B160B), Color(0xFF060606)],
+  Widget _buildControlChip({
+    required IconData icon,
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: active
+              ? AppColors.accentGold.withValues(alpha: AppColors.isDark ? 0.14 : 0.12)
+              : AppColors.bgElevated,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active
+                ? AppColors.accentGold.withValues(alpha: 0.6)
+                : AppColors.border,
+          ),
         ),
-      ),
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ヘッダー
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const VFlameIcon(size: 18, isGlowing: false),
-                  const SizedBox(width: 6),
-                  Text(
-                    'MY V EFFECT ${r.year}',
-                    style: GoogleFonts.orbitron(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.accentGold,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-              if (r.userHandle.isNotEmpty)
-                Text(
-                  '@${r.userHandle}',
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: _cardMuted,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // アーキタイプ称号
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: _cardSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppColors.accentGold.withValues(alpha: 0.7),
-                width: 1.4,
-              ),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  r.archetype.titleEn,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.orbitron(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.accentGold,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-                if (isJa) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    r.archetype.titleJa,
-                    style: GoogleFonts.notoSansJp(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: _cardText,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // 主要3スタッツ
-          Row(
-            children: [
-              Expanded(
-                child: _buildMiniStat('VICTORIES', '${r.totalPosts}'),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMiniStat('MAX STREAK', '${r.maxStreakInYear}d'),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMiniStat('VFIRE', '${r.totalVFireReceived}'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // TOP タスク
-          if (r.topTasks.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: _cardSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'TOP HERO TASKS',
-                    style: GoogleFonts.orbitron(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.accentGold,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  for (int i = 0; i < r.topTasks.length; i++)
-                    Padding(
-                      padding: EdgeInsets.only(bottom: i == r.topTasks.length - 1 ? 0 : 6),
-                      child: Row(
-                        children: [
-                          Text(
-                            '#${i + 1}',
-                            style: GoogleFonts.orbitron(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.accentGold,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              r.topTasks[i].name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.notoSansJp(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: _cardText,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${r.topTasks[i].count}',
-                            style: GoogleFonts.outfit(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: _cardMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-          const Spacer(),
-
-          // 365日ミニヒートマップ
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: _cardSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _cardBorder),
-            ),
-            child: VRewindHeatmap(
-              year: r.year,
-              activeDates: r.heatmapDates,
-              isLightSurface: _isLightCard,
-              height: 54,
-            ),
-          ),
-
-          const SizedBox(height: 14),
-          _buildShareFooter(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMiniStat(String label, String value) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-      decoration: BoxDecoration(
-        color: _cardSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _cardBorder),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: GoogleFonts.orbitron(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: _cardText,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.outfit(
-              fontSize: 8.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.accentGold,
-              letterSpacing: 0.8,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// テンプレート2: 2026 V-WALL 写真モザイクポスター
-  Widget _buildVWallShareCard(AppLocalizations l10n) {
-    final r = widget.review;
-    final photos = r.mosaicImageUrls.take(9).toList();
-    final crossAxis = photos.length <= 4 ? 2 : 3;
-
-    return Container(
-      color: _cardBg,
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${r.year} V-WALL',
-                style: GoogleFonts.orbitron(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.accentGold,
-                  letterSpacing: 2.0,
-                ),
-              ),
-              Text(
-                '${r.totalPosts} VICTORIES',
-                style: GoogleFonts.orbitron(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: _cardText,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: GridView.builder(
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxis,
-                crossAxisSpacing: 6,
-                mainAxisSpacing: 6,
-                childAspectRatio: 0.72,
-              ),
-              itemCount: photos.length,
-              itemBuilder: (context, index) {
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: CachedNetworkImage(
-                    imageUrl: photos[index],
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: _cardSurface),
-                    errorWidget: (_, __, ___) => Container(color: _cardSurface),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            r.archetype.titleEn,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.orbitron(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: AppColors.accentGold,
-              letterSpacing: 1.6,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildShareFooter(),
-        ],
-      ),
-    );
-  }
-
-  /// テンプレート3: ORIGIN → NOW（成長のBefore / After）
-  Widget _buildBeforeAfterShareCard(AppLocalizations l10n) {
-    final r = widget.review;
-    final origin = r.originPost!;
-    final latest = r.latestPost!;
-
-    return Container(
-      color: _cardBg,
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'MY V EFFECT ${r.year}',
-                style: GoogleFonts.orbitron(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.accentGold,
-                  letterSpacing: 1.4,
-                ),
-              ),
-              if (r.evolutionDays > 0)
-                Text(
-                  '+${r.evolutionDays} DAYS',
-                  style: GoogleFonts.orbitron(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: _cardText,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: Row(
-              children: [
-                Expanded(child: _buildBeforeAfterTile('ORIGIN', origin, false)),
-                const SizedBox(width: 8),
-                Expanded(child: _buildBeforeAfterTile('NOW', latest, true)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '${r.totalPosts} VICTORIES  •  ${r.maxStreakInYear}D MAX STREAK',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.orbitron(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: _cardText,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildShareFooter(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBeforeAfterTile(
-    String tag,
-    YearlyHighlightPost post,
-    bool goldBorder,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: goldBorder ? AppColors.accentGold : _cardBorder,
-          width: goldBorder ? 2 : 1,
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          fit: StackFit.expand,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (post.bestImageUrl != null)
-              CachedNetworkImage(
-                imageUrl: post.bestImageUrl!,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => Container(color: _cardSurface),
-                errorWidget: (_, __, ___) => Container(color: _cardSurface),
-              ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0.4),
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.78),
-                    ],
-                  ),
-                ),
-              ),
+            Icon(
+              icon,
+              size: 13,
+              color: active ? AppColors.accentGold : AppColors.textSecondary,
             ),
-            Positioned(
-              top: 8,
-              left: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: goldBorder
-                      ? AppColors.accentGold
-                      : Colors.black.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  tag,
-                  style: GoogleFonts.orbitron(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w800,
-                    color: goldBorder ? Colors.black : Colors.white,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 8,
-              right: 8,
-              bottom: 8,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (post.dateYmd != null)
-                    Text(
-                      post.dateYmd!,
-                      style: GoogleFonts.outfit(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.accentGold,
-                      ),
-                    ),
-                  Text(
-                    post.taskName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.notoSansJp(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: GoogleFonts.notoSansJp(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: active ? AppColors.textPrimary : AppColors.textSecondary,
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildShareFooter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          'V EFFECT',
-          style: GoogleFonts.outfit(
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-            color: _cardText,
-            letterSpacing: 3.0,
-          ),
-        ),
-        Text(
-          'v-effect.com',
-          style: GoogleFonts.outfit(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: _cardMuted,
-            letterSpacing: 0.8,
-          ),
-        ),
-      ],
     );
   }
 }

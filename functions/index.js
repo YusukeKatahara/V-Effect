@@ -3569,8 +3569,25 @@ exports.getYearlyReview = onCall(
           lateNight: "深夜 (0:00〜5:00)",
         };
 
+        const halfShiftText = result.halfYearShift
+          ? result.halfYearShift.evolved
+            ? `前半は「${result.halfYearShift.firstHalfTask}」、後半は「${result.halfYearShift.secondHalfTask}」へと挑戦が進化`
+            : `前半も後半も「${result.halfYearShift.firstHalfTask}」を一貫して貫いた`
+          : "なし";
+        const bgmText = result.topBgm
+          ? `${result.topBgm.title} / ${result.topBgm.artist} (${result.topBgm.count}回)`
+          : "なし";
+        const emojisText =
+          result.topCheerEmojis && result.topCheerEmojis.length > 0
+            ? result.topCheerEmojis.map((e) => `${e.emoji}×${e.count}`).join(" ")
+            : "なし";
+        const captionsText =
+          result.memorableCaptions && result.memorableCaptions.length > 0
+            ? result.memorableCaptions.map((c) => `「${c}」`).join(" / ")
+            : "なし";
+
         const prompt = `あなたは習慣化SNSアプリ「V EFFECT」の年間振り返り「MY V EFFECT ${year}」の専属ナレーターです。
-以下のユーザーの${year}年の実際の努力データをもとに、映画のエンドロールのように胸が熱くなり、自分の1年を誇らしく思える短い総評と、${year + 1}年のワンテーマを日本語・英語の両方で生成してください。
+以下のユーザーの${year}年の実際の努力データをもとに、映画のエンドロールのように胸が熱くなり、自分の1年を誇らしく思える短い総評・${year + 1}年のワンテーマ・コレクタブルカード印字用の1行キャッチコピーを日本語・英語の両方で生成してください。
 
 【ユーザーの${year}年データ】
 - モード: ${result.mode === "prologue" ? "始めたばかりの序章（1〜9回）" : "フル達成"}
@@ -3580,15 +3597,20 @@ exports.getYearlyReview = onCall(
 - 最も燃えた月: ${result.peakMonth > 0 ? `${result.peakMonth}月 (${result.peakMonthCount}回)` : "なし"}
 - ゴールデンタイム: ${timeLabels[result.goldenTimeRange] || "マイペース"}
 - 代表タスク: ${topTasksText}
+- 前半→後半の変化: ${halfShiftText}
+- 今年のアンセム曲: ${bgmText}
 - 受け取った総VFIRE: ${result.totalVFireReceived}回 / 送った総VFIRE: ${result.totalVFireSent}回
+- 仲間からの称賛絵文字TOP: ${emojisText}
 - 仲間との救済復活回数: ${result.rescueRevivedCount}回
+- ユーザー自身の投稿メモ抜粋: ${captionsText}
 - 判定された称号: ${result.archetype.titleEn}（${result.archetype.titleJa}）
 
 【厳守ルール】
 1. ユーザーを責める言葉・欠点の指摘・説教は一切禁止。100%全肯定＆誇りを感じさせる映画的で洗練されたトーンにすること。
-2. 架空の数値やデータにない出来事を捏造しないこと。
-3. narrativeJa は 70〜110文字、narrativeEn は 120〜200文字程度。
-4. nextYearThemeJa は 14〜28文字、nextYearThemeEn は 25〜55文字程度。`;
+2. 架空の数値やデータにない出来事を捏造しないこと。投稿メモや前半→後半の変化がある場合は自然に1箇所だけ情感を込めて織り込むこと。
+3. narrativeJa は 75〜115文字、narrativeEn は 120〜200文字程度。
+4. nextYearThemeJa は 14〜28文字、nextYearThemeEn は 25〜55文字程度。
+5. cardOneLinerJa は 14〜26文字、cardOneLinerEn は 24〜54文字程度の映画ポスター風キャッチコピーにすること。`;
 
         const response = await ai.models.generateContent({
           model: "gemini-2.5-flash",
@@ -3602,8 +3624,17 @@ exports.getYearlyReview = onCall(
                 narrativeEn: { type: Type.STRING },
                 nextYearThemeJa: { type: Type.STRING },
                 nextYearThemeEn: { type: Type.STRING },
+                cardOneLinerJa: { type: Type.STRING },
+                cardOneLinerEn: { type: Type.STRING },
               },
-              required: ["narrativeJa", "narrativeEn", "nextYearThemeJa", "nextYearThemeEn"],
+              required: [
+                "narrativeJa",
+                "narrativeEn",
+                "nextYearThemeJa",
+                "nextYearThemeEn",
+                "cardOneLinerJa",
+                "cardOneLinerEn",
+              ],
             },
           },
         });
@@ -3617,6 +3648,12 @@ exports.getYearlyReview = onCall(
           }
           if (parsed.nextYearThemeEn) {
             result.aiNextYearThemeEn = String(parsed.nextYearThemeEn).trim();
+          }
+          if (parsed.cardOneLinerJa) {
+            result.cardOneLinerJa = String(parsed.cardOneLinerJa).trim();
+          }
+          if (parsed.cardOneLinerEn) {
+            result.cardOneLinerEn = String(parsed.cardOneLinerEn).trim();
           }
           result.isAiGenerated = true;
         }

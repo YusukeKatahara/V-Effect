@@ -2984,4 +2984,153 @@ class AppLocalizationsJa extends AppLocalizations {
   String vRewindSharePostText(int year, int count, String archetype) {
     return 'MY V EFFECT $year！今年は計$count回の勝利を積み上げ、称号は「$archetype」でした🔥 #VEFFECT #MyVEffect$year';
   }
+
+  @override
+  String vRewindAsOfDate(int year, String date) {
+    return '$year.01.01 — $date 時点の記録';
+  }
+
+  @override
+  String vRewindFinalizedBadge(int year) {
+    return '$year年 完全版';
+  }
+
+  @override
+  String get vRewindPreviewUpdateNote => '1月1日に完全版へ自動更新されます';
+
+  @override
+  String vRewindFlashbackHeadline(int year) {
+    return '写真で駆け抜ける、あなたの$year年';
+  }
+
+  @override
+  String get vRewindFlashbackSub => '1枚1枚が、やり切った日の動かぬ証拠。';
+
+  @override
+  String get vRewindFlashbackReplay => 'もう一度再生';
+
+  @override
+  String get vRewindSoundtrackLabel => '今年を彩ったアンセム';
+
+  @override
+  String vRewindSoundtrackCount(int count) {
+    return '$count回の投稿で再生';
+  }
+
+  @override
+  String get vRewindQuizPrompt => '今年いちばん多く積み上げた\n相棒タスクはどれ？';
+
+  @override
+  String get vRewindQuizHint => '予想をタップして開封しよう';
+
+  @override
+  String get vRewindQuizSkip => 'そのまま結果を見る →';
+
+  @override
+  String get vRewindQuizHit => 'ドンピシャ！自分自身をよく分かっている 🔥';
+
+  @override
+  String get vRewindQuizMiss => '意外な1位は… こちらでした！ ✨';
+
+  @override
+  String vRewindHalfShiftEvolved(String first, String second) {
+    return '前半は『$first』、後半は『$second』へ進化';
+  }
+
+  @override
+  String vRewindHalfShiftConsistent(String task) {
+    return '前半も後半も『$task』を一貫して貫いた';
+  }
+
+  @override
+  String get vRewindCheerPaletteTitle => '仲間から届いた称賛（タップで爆発 ✨）';
+
+  @override
+  String vRewindIgniteTitle(int year) {
+    return '長押しして、$year年の称号を点火';
+  }
+
+  @override
+  String get vRewindIgniteSubtitle => '1年間燃やし続けた炎を、いまひとつに。';
+
+  @override
+  String get vRewindIgniteCharging => '点火中… そのまま長押し！';
+
+  @override
+  String get vRewindIgniteSkip => 'タップしてすぐ開く';
+
+  @override
+  String get vRewindCardTiltHint => 'ドラッグで3D傾き • タップで裏面のAI総評を読む';
+
+  @override
+  String get vRewindCardFlipFrontHint => 'タップで表の称号カードに戻る';
+
+  @override
+  String get vRewindChaptersTitle => 'チャプター一覧';
+
+  @override
+  String get vRewindChapterOpening => 'オープニング';
+
+  @override
+  String get vRewindChapterVolume => '勝利の総量＆ヒートマップ';
+
+  @override
+  String get vRewindChapterRhythm => '季節・リズム＆アンセム曲';
+
+  @override
+  String get vRewindChapterTasks => '相棒タスク予想＆TOP3';
+
+  @override
+  String get vRewindChapterFlashback => 'フラッシュバック・リール';
+
+  @override
+  String get vRewindChapterEvolution => '成長比較（最初 vs いま）';
+
+  @override
+  String get vRewindChapterLegend => '殿堂入りの1枚';
+
+  @override
+  String get vRewindChapterBonds => '仲間との絆＆称賛パレット';
+
+  @override
+  String get vRewindChapterFinale => '2026年の称号＆AI総評';
+
+  @override
+  String vRewindTriviaLatestNight(String date, String time) {
+    return '今年いちばん夜遅くまで戦った記録：$date $time';
+  }
+
+  @override
+  String vRewindTriviaUnstoppableDay(String date, int count) {
+    return '1日で最も燃えた日：$date（計$count回達成！）';
+  }
+
+  @override
+  String vRewindTriviaSeasonBadges(int count) {
+    return '獲得した限定バッジ・シーズン達成：$count個';
+  }
+
+  @override
+  String get vRewindCardReceipt => 'レシート';
+
+  @override
+  String get vRewindCardArchetype => '称号カード';
+
+  @override
+  String get vRewindCardPhotoOverlay => '写真重ね';
+
+  @override
+  String get vRewindShareShowId => '@ID表示';
+
+  @override
+  String get vRewindShareTapPhotoHint => 'カード内の写真をタップして差し替えできます';
+
+  @override
+  String get vRewindShareSwapPhotoTitle => '差し替える写真を選ぶ';
+
+  @override
+  String get vRewindSharePickFromGallery => 'カメラロールから選ぶ';
+
+  @override
+  String get vRewindShareThisSlide => 'この章をシェア';
 }

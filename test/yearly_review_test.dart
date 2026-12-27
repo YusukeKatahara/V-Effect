@@ -8,6 +8,10 @@ import 'package:v_effect/models/yearly_review.dart';
 import 'package:v_effect/providers/dev_blog_provider.dart';
 import 'package:v_effect/providers/weekly_review_provider.dart';
 import 'package:v_effect/providers/yearly_review_provider.dart';
+import 'package:v_effect/screens/v_rewind/v_rewind_share_screen.dart';
+import 'package:v_effect/screens/v_rewind/widgets/v_rewind_collectible_card.dart';
+import 'package:v_effect/screens/v_rewind/widgets/v_rewind_ignite_ritual.dart';
+import 'package:v_effect/screens/v_rewind/widgets/v_rewind_task_quiz_card.dart';
 import 'package:v_effect/widgets/home/announcement_area.dart';
 import 'package:v_effect/widgets/v_rewind_banner.dart';
 import 'package:v_effect/widgets/v_rewind_loading_view.dart';
@@ -300,6 +304,304 @@ void main() {
       // タイマー（VisibilityDetector の500msデバウンス含む）をクリーンに消化
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 600));
+    });
+  });
+
+  group('MY V EFFECT 2026 Phase 2 モデル互換＆参加型ウィジェットテスト', () {
+    test('v3新フィールドのJSON往復および旧v2スナップショットからの安全な後方互換復元', () {
+      // 1. v3 フルデータ往復
+      const v3 = YearlyReview(
+        schemaVersion: 3,
+        year: 2026,
+        uid: 'u_v3',
+        userHandle: 'renn_v',
+        mode: 'full',
+        isFinalized: false,
+        asOfDateYmd: '2026-12-27',
+        rarityTier: 'platinum',
+        totalPosts: 62,
+        maxStreakInYear: 18,
+        topTasks: [
+          YearlyTaskRank(name: '筋トレ', count: 35, sharePercent: 56),
+          YearlyTaskRank(name: '読書', count: 27, sharePercent: 44),
+        ],
+        halfYearShift: YearlyHalfShift(
+          firstHalfTask: '読書',
+          firstHalfCount: 15,
+          secondHalfTask: '筋トレ',
+          secondHalfCount: 25,
+          evolved: true,
+        ),
+        flashbackPhotos: [
+          YearlyFlashbackPhoto(
+            postId: 'f1',
+            imageUrl: 'https://example.com/f1.jpg',
+            dateYmd: '2026-01-10',
+            taskName: '読書',
+            caption: '最初の一歩',
+          ),
+          YearlyFlashbackPhoto(
+            postId: 'f2',
+            imageUrl: 'https://example.com/f2.jpg',
+            dateYmd: '2026-06-10',
+            taskName: '筋トレ',
+          ),
+          YearlyFlashbackPhoto(
+            postId: 'f3',
+            imageUrl: 'https://example.com/f3.jpg',
+            dateYmd: '2026-12-20',
+            taskName: '筋トレ',
+          ),
+        ],
+        topCheerEmojis: [
+          YearlyEmojiRank(emoji: '👏', count: 32),
+          YearlyEmojiRank(emoji: '💪', count: 21),
+        ],
+        triviaItems: [
+          YearlyTriviaItem(
+            type: 'most_unstoppable_day',
+            value: '4',
+            meta: '2026-10-10',
+          ),
+        ],
+        cardOneLinerJa: '62回の勝利が刻んだ、揺るぎない進化。',
+        cardOneLinerEn: '62 victories forged into unstoppable momentum.',
+      );
+
+      final restoredV3 = YearlyReview.fromJsonString(v3.toJsonString());
+      expect(restoredV3.schemaVersion, 3);
+      expect(restoredV3.rarityTier, 'platinum');
+      expect(restoredV3.rarityDisplayLabel, 'PLATINUM EDITION');
+      expect(restoredV3.asOfDateYmd, '2026-12-27');
+      expect(restoredV3.hasFlashbackReel, isTrue);
+      expect(restoredV3.hasTaskQuiz, isTrue);
+      expect(restoredV3.halfYearShift?.evolved, isTrue);
+      expect(restoredV3.topCheerEmojis.first.emoji, '👏');
+      expect(restoredV3.triviaItems.first.type, 'most_unstoppable_day');
+      expect(restoredV3.cardOneLinerForLocale(true), '62回の勝利が刻んだ、揺るぎない進化。');
+
+      // 2. 旧 v2 JSON（v3新フィールド無し）でもクラッシュせず安全に自動補完されること
+      final legacyV2 = YearlyReview.fromMap({
+        'schemaVersion': 2,
+        'year': 2026,
+        'uid': 'u_v2',
+        'mode': 'full',
+        'totalPosts': 160,
+        'maxStreakInYear': 12,
+        'triviaType': 'top_runner',
+        'triviaValue': '5',
+        'mosaicImageUrls': [
+          'https://example.com/m1.jpg',
+          'https://example.com/m2.jpg',
+          'https://example.com/m3.jpg',
+        ],
+      });
+      expect(legacyV2.rarityTier, 'mythic');
+      expect(legacyV2.effectiveFlashbackPhotos.length, 3);
+      expect(legacyV2.effectiveTriviaItems.length, 1);
+      expect(legacyV2.effectiveTriviaItems.first.type, 'top_runner');
+    });
+
+    testWidgets('VRewindTaskQuizCard で1位タスクをタップすると正解判定でコールバックされる',
+        (tester) async {
+      bool? gotHit;
+      bool? gotSkip;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ja'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('ja'), Locale('en')],
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: VRewindTaskQuizCard(
+              topTasks: const [
+                YearlyTaskRank(name: '朝ラン', count: 40, sharePercent: 60),
+                YearlyTaskRank(name: '英語学習', count: 26, sharePercent: 40),
+              ],
+              seed: 7,
+              onResolved: (isHit, wasSkipped) {
+                gotHit = isHit;
+                gotSkip = wasSkipped;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('朝ラン'), findsOneWidget);
+      expect(find.text('英語学習'), findsOneWidget);
+
+      await tester.tap(find.text('朝ラン'));
+      await tester.pump(const Duration(milliseconds: 900));
+
+      expect(gotHit, isTrue);
+      expect(gotSkip, isFalse);
+    });
+
+    testWidgets('VRewindIgniteRitual のスキップ導線で onIgnited が確実に呼ばれる',
+        (tester) async {
+      bool ignited = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ja'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('ja'), Locale('en')],
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: VRewindIgniteRitual(
+              year: 2026,
+              onIgnited: () => ignited = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('タップしてすぐ開く'));
+      await tester.pump();
+
+      expect(ignited, isTrue);
+    });
+
+    testWidgets('VRewindCollectibleCard が表面のレアリティと称号を描画し、タップで裏面のAI総評へ反転する',
+        (tester) async {
+      const review = YearlyReview(
+        schemaVersion: 3,
+        year: 2026,
+        uid: 'u1',
+        rarityTier: 'mythic',
+        totalPosts: 180,
+        maxStreakInYear: 42,
+        totalVFireReceived: 2400,
+        asOfDateYmd: '2026-12-27',
+        archetype: YearlyArchetype(
+          id: 'iron_phoenix',
+          titleEn: 'IRON PHOENIX',
+          titleJa: '不屈の不死鳥',
+          subtitleEn: 'No setback could extinguish your flame.',
+          subtitleJa: '何度でも立ち上がり、炎を燃やし続けた不屈の魂。',
+        ),
+        aiNarrativeJa: 'あなたは2026年、圧倒的な継続力を証明しました。',
+        aiNextYearThemeJa: '2027年はさらなる頂へ',
+        cardOneLinerJa: '180回の勝利が刻んだ伝説。',
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('ja'),
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: [Locale('ja'), Locale('en')],
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: VRewindCollectibleCard(
+                  review: review,
+                  archetypeIcon: Icons.local_fire_department_rounded,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('MYTHIC EDITION'), findsOneWidget);
+      expect(find.text('IRON PHOENIX'), findsOneWidget);
+
+      // タップで裏面へ反転（開始フレーム＋完了フレームを消化）
+      await tester.tap(find.byType(VRewindCollectibleCard));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.text('あなたは2026年、圧倒的な継続力を証明しました。'), findsOneWidget);
+      expect(find.text('2027年はさらなる頂へ'), findsOneWidget);
+    });
+
+    testWidgets('VRewindShareScreen が新テンプレート・@ID非表示切替・9:16/4:5切替・veffect.web.app表記を正しく描画する',
+        (tester) async {
+      const review = YearlyReview(
+        schemaVersion: 3,
+        year: 2026,
+        uid: 'u1',
+        userHandle: 'rennlikeu',
+        mode: 'full',
+        rarityTier: 'gold',
+        totalPosts: 36,
+        activeDays: 30,
+        maxStreakInYear: 12,
+        totalVFireReceived: 480,
+        asOfDateYmd: '2026-12-27',
+        topTasks: [
+          YearlyTaskRank(name: '朝ラン', count: 20, sharePercent: 56),
+          YearlyTaskRank(name: '筋トレ', count: 16, sharePercent: 44),
+        ],
+        archetype: YearlyArchetype(
+          id: 'dawnbreaker',
+          titleEn: 'DAWNBREAKER',
+          titleJa: '暁の開拓者',
+          subtitleEn: 'Morning champion.',
+          subtitleJa: '朝型の開拓者。',
+        ),
+        cardOneLinerJa: '朝を制した36回の勝利。',
+      );
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            locale: Locale('ja'),
+            localizationsDelegates: [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: [Locale('ja'), Locale('en')],
+            home: VRewindShareScreen(
+              review: review,
+              initialTemplate: VRewindShareTemplate.receipt,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // レシートカードが表示され、公式LP URL（veffect.web.app）が統一されていること
+      expect(find.text('V EFFECT OFFICIAL RECEIPT'), findsOneWidget);
+      expect(find.text('veffect.web.app'), findsWidgets);
+      expect(find.text('v-effect.com'), findsNothing);
+      expect(find.text('USER: @rennlikeu'), findsOneWidget);
+
+      // @ID表示トグルをタップすると非表示になること
+      await tester.tap(find.text('@ID表示'));
+      await tester.pump();
+      expect(find.text('USER: @rennlikeu'), findsNothing);
+      expect(find.text('USER: V-CHALLENGER'), findsOneWidget);
+
+      // 9:16 → 4:5 比率切替がオーバーフローなく機能すること
+      await tester.tap(find.text('9:16'));
+      await tester.pump();
+      expect(find.text('4:5'), findsOneWidget);
     });
   });
 }

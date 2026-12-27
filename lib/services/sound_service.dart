@@ -170,12 +170,14 @@ class SoundService {
   /// それ以外（自動再生）の場合はマナーモードに従います（ambient）。
   /// [owner] 排他ロック取得中の画面からは自身のオーナーIDを渡します。
   /// [keepIfSameUrl] true の場合、同じURLがすでに再生中なら途切れさせずにそのまま流し続けます。
+  /// [smoothFadeIn] true の場合、2曲目以降でも短時間（約450ms）かけて滑らかにフェードインします。
   Future<void> playBgm(
     String url, {
     bool userExplicitAction = false,
     double initialVolume = 1.0,
     String? owner,
     bool keepIfSameUrl = false,
+    bool smoothFadeIn = false,
   }) async {
     if (_isBlockedByLock(owner)) {
       debugPrint('[SoundService] playBgm blocked by exclusive owner: $_exclusiveBgmOwner (caller: $owner)');
@@ -241,6 +243,34 @@ class SoundService {
         int fadeTicks = 0;
         const int maxTicks = 20; // 2秒間かけてフェードイン
         _fadeTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+          if (_bgmSessionId != sessionId || !_isBgmPlaying) {
+            timer.cancel();
+            _fadeTimer = null;
+            return;
+          }
+          fadeTicks++;
+          if (fadeTicks > maxTicks) {
+            timer.cancel();
+            _fadeTimer = null;
+            _bgmPlayer.setVolume(initialVolume);
+          } else {
+            final vol = ((fadeTicks / maxTicks) * initialVolume).clamp(0.0, 1.0);
+            _bgmPlayer.setVolume(vol);
+          }
+        });
+      } else if (smoothFadeIn) {
+        // シネマティック切替：約450msかけて上品にフェードインし、曲切替の途切れ感を和らげる
+        await _bgmPlayer.setVolume(0.0);
+        await _bgmPlayer.play(UrlSource(url));
+
+        if (_bgmSessionId != sessionId || !_isBgmPlaying) {
+          await _bgmPlayer.stop();
+          return;
+        }
+
+        int fadeTicks = 0;
+        const int maxTicks = 9; // 9 * 50ms = 450ms
+        _fadeTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
           if (_bgmSessionId != sessionId || !_isBgmPlaying) {
             timer.cancel();
             _fadeTimer = null;
